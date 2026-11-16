@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Toleranzrechner, Erstbemusterung und PDF-Extractor.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self' blob:; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>QS-Check</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <link rel="stylesheet" href="./assets/inspection.css">
+  <link rel="stylesheet" href="./assets/extractor.css">
+  <script type="module" src="./assets/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#start" aria-label="QS-Check Startseite">
+        <img src="./assets/mark.svg" width="38" height="38" alt="">
+        <span>QS<span class="brand-hyphen">-</span>Check</span>
+      </a>
+      <nav aria-label="Hauptnavigation">
+        <a class="nav-link" data-nav="start" href="#start">Arbeitsplatz</a>
+        <a class="nav-link" data-nav="toleranz" href="#toleranz">Toleranzrechner</a>
+        <a class="nav-link" data-nav="erstbemusterung" href="#erstbemusterung">Erstbemusterung</a>
+        <a class="nav-link" data-nav="pdf-extractor" href="#pdf-extractor">PDF-Extractor</a>
+      </nav>
+    </div>
+  </header>
+  <main id="inhalt" class="shell" tabindex="-1">
+    <div id="view"></div>
+    <noscript>QS-Check benötigt JavaScript für die Berechnungen.</noscript>
+  </main>
+  <footer class="site-footer shell">
+    <p class="footer-brand">QS-Check</p>
+    <a href="#datenschutz">Datenschutz</a>
+  </footer>
+
+  <template id="home-template">
+    <section class="inner-page module-section" aria-labelledby="home-title">
+      <div class="section-head">
+        <h1 id="home-title">QS-Werkzeuge</h1>
+      </div>
+      <div class="module-grid" id="module-grid"></div>
+    </section>
+  </template>
+  <template id="module-tile-template">
+    <a class="module-tile">
+      <div class="tile-top">
+        <span class="tile-icon"><svg class="icon" aria-hidden="true"><use></use></svg></span>
+        <span class="tile-arrow"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"></use></svg></span>
+      </div>
+      <h2></h2><p></p>
+    </a>
+  </template>
+  <template id="privacy-template">
+    <section class="inner-page" aria-labelledby="privacy-title">
+      <a class="back-link" href="#start"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#back"></use></svg> Arbeitsplatz</a>
+      <h1 id="privacy-title">Datenschutz &amp; lokale Daten</h1>
+      <p class="page-intro">QS-Check verarbeitet und speichert Prüfeingaben ausschließlich in deinem Browser.</p>
+      <div class="surface privacy-page">
+        <h2>Speicherung auf diesem Gerät</h2>
+        <p>QS-Check speichert Einstellungen und Entwürfe im Browserprofil. Geöffnete PDF- und Word-Dateien verbleiben im Arbeitsspeicher. In der Erstbemusterung kannst du gespeicherte Merkmale wieder aufrufen, indem du dieselbe PDF öffnest. Änderungen an Word-Dateien sicherst du mit dem Download.</p>
+        <p>Das Löschen von Website-Daten oder das Beenden einer privaten Sitzung kann die Eingaben entfernen. Personen mit Zugriff auf dein Browserprofil können die Daten einsehen.</p>
+        <h2>Auslieferung der Anwendung</h2>
+        <p>Bei der Auslieferung über Cloudflare Pages verarbeitet der Hostingdienst technische Abrufdaten wie die IP-Adresse. Dokumente, Texterkennung und Exporte verarbeitet QS-Check im Browser.</p>
+        <h2>Lokale Daten löschen</h2>
+        <p>Entfernt gespeicherte Eingaben aller QS-Check-Module und den gemeinsamen Artikelbezug in diesem Browserprofil.</p>
+        <button id="clear-data" class="button button-secondary" type="button">QS-Check-Daten löschen</button>
+        <p id="clear-status" role="status" class="action-status"></p>
+      </div>
+    </section>
+  </template>
+</body>
+</html>

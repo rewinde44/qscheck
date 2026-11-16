@@ -1,0 +1,31 @@
+QS-Check – Drittanbieterkomponenten
+
+PDF.js (Mozilla) – Apache-2.0
+https://github.com/mozilla/pdf.js
+Lizenz: vendor/pdfjs-LICENSE.txt. Schrift-, Farbprofil- und Decoderlizenzen
+liegen in den zugehörigen Unterordnern von vendor/.
+
+pdf-lib – MIT
+https://github.com/Hopding/pdf-lib
+Lizenz: vendor/pdf-lib-LICENSE.txt
+
+ExcelJS – MIT
+https://github.com/exceljs/exceljs
+Lizenz: vendor/exceljs-LICENSE.txt
+
+JSZip – MIT oder GPL-3.0; in QS-Check unter MIT verwendet
+https://github.com/Stuk/jszip
+Lizenz: vendor/jszip-LICENSE.txt
+
+Tesseract.js und Tesseract.js Core – Apache-2.0
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+Lizenzen: vendor/ocr-LICENSE.txt, vendor/ocr-worker-LICENSE.txt,
+vendor/ocr-ui-LICENSE.txt und vendor/ocr-core/LICENSE
+
+Tesseract-Sprachdaten für Deutsch und Englisch
+Tesseract OCR tessdata_best – Apache-2.0
+https://github.com/tesseract-ocr/tessdata_best
+Bereitgestellt in @tesseract.js-data/deu und @tesseract.js-data/eng
+https://github.com/naptha/tessdata
+Apache-2.0-Lizenztext: vendor/ocr-LICENSE.txt
