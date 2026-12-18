@@ -1,12 +1,16 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Toleranzrechner, Erstbemusterung und PDF-Extractor.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="QS-Check – Toleranzrechner, Erstbemusterung und PDF-Extractor. Läuft komplett im Browser, Daten bleiben auf deinem Gerät.">
+  <meta name="theme-color" content="#f5f6fa">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self' blob:; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>QS-Check</title>
   <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <script src="./assets/theme.js"></script>
   <link rel="stylesheet" href="./assets/styles.css">
   <link rel="stylesheet" href="./assets/inspection.css">
   <link rel="stylesheet" href="./assets/extractor.css">
@@ -14,61 +18,140 @@
 </head>
 <body>
   <a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
-  <header class="topbar">
-    <div class="shell topbar-inner">
-      <a class="brand" href="#start" aria-label="QS-Check Startseite">
-        <img src="./assets/mark.svg" width="38" height="38" alt="">
-        <span>QS<span class="brand-hyphen">-</span>Check</span>
-      </a>
-      <nav aria-label="Hauptnavigation">
-        <a class="nav-link" data-nav="start" href="#start">Arbeitsplatz</a>
-        <a class="nav-link" data-nav="toleranz" href="#toleranz">Toleranzrechner</a>
-        <a class="nav-link" data-nav="erstbemusterung" href="#erstbemusterung">Erstbemusterung</a>
-        <a class="nav-link" data-nav="pdf-extractor" href="#pdf-extractor">PDF-Extractor</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Seitenleiste">
+      <div class="sidebar-head">
+        <a class="brand" href="#start" aria-label="QS-Check Übersicht">
+          <img src="./assets/mark.svg" width="32" height="32" alt="">
+          <span>QS<span class="brand-hyphen">-</span>Check</span>
+        </a>
+        <button class="icon-btn sidebar-close" type="button" data-action="close-menu" aria-label="Menü schließen"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#close"></use></svg></button>
+      </div>
+      <button class="search-trigger" type="button" data-action="palette">
+        <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"></use></svg>
+        <span>Suchen &amp; Befehle</span><kbd data-shortcut>Strg K</kbd>
+      </button>
+      <nav class="nav" aria-label="Hauptnavigation">
+        <a class="nav-item" data-nav="start" href="#start"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#home"></use></svg><span>Übersicht</span></a>
+        <p class="nav-section">Werkzeuge</p>
+        <div id="module-nav" class="nav"></div>
+        <p class="nav-section">Daten</p>
+        <a class="nav-item" data-nav="datenschutz" href="#datenschutz"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#shield"></use></svg><span>Daten &amp; Datenschutz</span></a>
       </nav>
+      <div class="sidebar-foot">
+        <div class="local-badge"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#lock"></use></svg><span>Daten nur in diesem Browser</span></div>
+        <div class="seg seg-theme" role="radiogroup" aria-label="Darstellung">
+          <button type="button" role="radio" data-theme-choice="light" aria-checked="false" title="Hell"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sun"></use></svg><span class="sr-only">Hell</span></button>
+          <button type="button" role="radio" data-theme-choice="system" aria-checked="true" title="Wie System"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#monitor"></use></svg><span class="sr-only">Wie System</span></button>
+          <button type="button" role="radio" data-theme-choice="dark" aria-checked="false" title="Dunkel"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#moon"></use></svg><span class="sr-only">Dunkel</span></button>
+        </div>
+      </div>
+    </aside>
+    <div class="scrim" data-action="close-menu" hidden></div>
+    <div class="main-col">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" type="button" data-action="open-menu" aria-label="Menü öffnen" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#menu"></use></svg></button>
+        <nav class="crumbs" aria-label="Pfad">
+          <a href="#start">QS-Check</a>
+          <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#chevron"></use></svg>
+          <span id="crumb-current">Übersicht</span>
+        </nav>
+        <span id="save-state" class="save-state" role="status"></span>
+        <button class="icon-btn" type="button" data-action="toggle-theme" aria-label="Hell/Dunkel umschalten" title="Hell/Dunkel umschalten"><svg class="icon" aria-hidden="true"><use class="theme-icon" href="./assets/icons.svg#moon"></use></svg></button>
+        <button class="icon-btn" type="button" data-action="palette" aria-label="Befehle öffnen" title="Befehle (Strg K)"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"></use></svg></button>
+      </header>
+      <main id="inhalt" class="content" tabindex="-1">
+        <div id="view"></div>
+        <noscript><p class="noscript">QS-Check benötigt JavaScript für die Berechnungen. Es werden keine Daten an einen Server übertragen.</p></noscript>
+      </main>
+      <footer class="site-footer">
+        <span><strong>QS-Check</strong> · Qualitätssicherung im Browser</span>
+        <a href="#datenschutz">Datenschutz</a>
+      </footer>
     </div>
-  </header>
-  <main id="inhalt" class="shell" tabindex="-1">
-    <div id="view"></div>
-    <noscript>QS-Check benötigt JavaScript für die Berechnungen.</noscript>
-  </main>
-  <footer class="site-footer shell">
-    <p class="footer-brand">QS-Check</p>
-    <a href="#datenschutz">Datenschutz</a>
-  </footer>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <dialog id="palette" class="palette" aria-label="Suchen und Befehle">
+    <div class="search-input large">
+      <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"></use></svg>
+      <input id="palette-input" type="text" placeholder="Modul oder Befehl suchen …" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+      <kbd>Esc</kbd>
+    </div>
+    <ul id="palette-list" class="palette-list" role="listbox" aria-label="Treffer"></ul>
+  </dialog>
+  <input id="import-file" type="file" accept=".json,application/json" hidden>
 
   <template id="home-template">
-    <section class="inner-page module-section" aria-labelledby="home-title">
-      <div class="section-head">
-        <h1 id="home-title">QS-Werkzeuge</h1>
+    <section class="page home" aria-labelledby="home-title">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">Arbeitsplatz</p>
+          <h1 id="home-title">Prüfen, dokumentieren, übernehmen.</h1>
+          <p class="page-intro">Toleranzen berechnen, Zeichnungen stempeln und PDF-Inhalte übernehmen – vollständig im Browser. Entwürfe werden automatisch auf diesem Gerät gespeichert.</p>
+        </div>
+        <button class="btn" type="button" data-action="palette"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"></use></svg>Befehle<kbd data-shortcut>Strg K</kbd></button>
       </div>
       <div class="module-grid" id="module-grid"></div>
+      <div class="home-grid">
+        <section class="card" aria-labelledby="local-title">
+          <div class="card-head">
+            <span class="card-icon ok"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#database"></use></svg></span>
+            <div><h2 id="local-title">Lokale Daten</h2><p class="muted small">Gespeichert im Browserprofil, ohne Konto und Server.</p></div>
+          </div>
+          <dl class="stats" id="stats"></dl>
+          <div class="button-row">
+            <button class="btn" type="button" data-action="export-backup"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#download"></use></svg>Sicherung exportieren</button>
+            <button class="btn" type="button" data-action="import-backup"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#upload"></use></svg>Sicherung importieren</button>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="tips-title">
+          <div class="card-head">
+            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#keyboard"></use></svg></span>
+            <div><h2 id="tips-title">Schneller arbeiten</h2><p class="muted small">Tastenkürzel und Hinweise</p></div>
+          </div>
+          <ul class="tips">
+            <li><span><kbd data-shortcut>Strg K</kbd></span>Befehlspalette: Module öffnen, Sicherung, Darstellung</li>
+            <li><span><kbd>Alt</kbd> <kbd>1</kbd>–<kbd>3</kbd></span>Direkt zu Toleranzrechner, Erstbemusterung, PDF-Extractor</li>
+            <li><span><kbd>Esc</kbd></span>Stempelmodus oder Dialog beenden</li>
+            <li><span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#stamp"></use></svg></span>Gespeicherte Merkmale erscheinen wieder, wenn du dieselbe PDF öffnest</li>
+          </ul>
+        </section>
+      </div>
     </section>
   </template>
   <template id="module-tile-template">
     <a class="module-tile">
-      <div class="tile-top">
-        <span class="tile-icon"><svg class="icon" aria-hidden="true"><use></use></svg></span>
-        <span class="tile-arrow"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"></use></svg></span>
-      </div>
-      <h2></h2><p></p>
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use></use></svg></span>
+      <span class="tile-body"><span class="tile-title"></span><span class="tile-text"></span></span>
+      <span class="tile-meta"></span>
+      <span class="tile-arrow"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"></use></svg></span>
     </a>
   </template>
   <template id="privacy-template">
-    <section class="inner-page" aria-labelledby="privacy-title">
-      <a class="back-link" href="#start"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#back"></use></svg> Arbeitsplatz</a>
+    <section class="page" aria-labelledby="privacy-title">
+      <p class="eyebrow">Daten</p>
       <h1 id="privacy-title">Datenschutz &amp; lokale Daten</h1>
       <p class="page-intro">QS-Check verarbeitet und speichert Prüfeingaben ausschließlich in deinem Browser.</p>
-      <div class="surface privacy-page">
-        <h2>Speicherung auf diesem Gerät</h2>
-        <p>QS-Check speichert Einstellungen und Entwürfe im Browserprofil. Geöffnete PDF- und Word-Dateien verbleiben im Arbeitsspeicher. In der Erstbemusterung kannst du gespeicherte Merkmale wieder aufrufen, indem du dieselbe PDF öffnest. Änderungen an Word-Dateien sicherst du mit dem Download.</p>
-        <p>Das Löschen von Website-Daten oder das Beenden einer privaten Sitzung kann die Eingaben entfernen. Personen mit Zugriff auf dein Browserprofil können die Daten einsehen.</p>
-        <h2>Auslieferung der Anwendung</h2>
-        <p>Bei der Auslieferung über Cloudflare Pages verarbeitet der Hostingdienst technische Abrufdaten wie die IP-Adresse. Dokumente, Texterkennung und Exporte verarbeitet QS-Check im Browser.</p>
-        <h2>Lokale Daten löschen</h2>
-        <p>Entfernt gespeicherte Eingaben aller QS-Check-Module und den gemeinsamen Artikelbezug in diesem Browserprofil.</p>
-        <button id="clear-data" class="button button-secondary" type="button">QS-Check-Daten löschen</button>
-        <p id="clear-status" role="status" class="action-status"></p>
+      <div class="privacy-layout">
+        <div class="card prose">
+          <h2>Speicherung auf diesem Gerät</h2>
+          <p>QS-Check speichert Einstellungen und Entwürfe im Browserprofil (<code>localStorage</code>). Geöffnete PDF- und Word-Dateien verbleiben im Arbeitsspeicher. In der Erstbemusterung kannst du gespeicherte Merkmale wieder aufrufen, indem du dieselbe PDF öffnest. Änderungen an Word-Dateien sicherst du mit dem Download.</p>
+          <p>Das Löschen von Website-Daten oder das Beenden einer privaten Sitzung kann die Eingaben entfernen. Personen mit Zugriff auf dein Browserprofil können die Daten einsehen. Es gibt keine Serversicherung und keine Gerätesynchronisierung.</p>
+          <h2>Auslieferung der Anwendung</h2>
+          <p>Bei der Auslieferung über Cloudflare Pages verarbeitet der Hostingdienst technische Abrufdaten wie die IP-Adresse. Dokumente, Texterkennung und Exporte verarbeitet QS-Check im Browser. Es werden keine Analyse- oder Tracking-Dienste eingebunden.</p>
+          <h2>Umzug auf ein anderes Gerät</h2>
+          <p>Domain, Browser und Browserprofil bestimmen den Speicherbereich. Exportiere vor einem Wechsel eine Sicherung und importiere sie am neuen Ort. Sicherungsdateien sind unverschlüsselt.</p>
+        </div>
+        <aside class="card data-card" aria-labelledby="data-title">
+          <h2 id="data-title">Deine Daten</h2>
+          <dl class="stats" id="stats"></dl>
+          <div class="stack">
+            <button class="btn full" type="button" data-action="export-backup"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#download"></use></svg>Sicherung exportieren</button>
+            <button class="btn full" type="button" data-action="import-backup"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#upload"></use></svg>Sicherung importieren</button>
+            <button id="clear-data" class="btn full danger-outline" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#trash"></use></svg>QS-Check-Daten löschen</button>
+          </div>
+          <p class="hint">Löschen entfernt gespeicherte Eingaben aller Module und den gemeinsamen Artikelbezug in diesem Browserprofil.</p>
+        </aside>
       </div>
     </section>
   </template>

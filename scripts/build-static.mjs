@@ -25,6 +25,7 @@ const files = [
   "assets/tolerance-module.mjs",
   "assets/tolerance-standards.mjs",
   "assets/tolerance.mjs",
+  "assets/theme.js",
 ];
 const source = new URL("../public/", import.meta.url);
 const output = new URL("../dist/", import.meta.url);

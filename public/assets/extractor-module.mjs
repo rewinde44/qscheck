@@ -653,6 +653,6 @@ export const extractorModule = {
   aliases: ["materialdatenblatt"],
   title: "PDF-Extractor",
   description: "Text aus PDFs markieren und direkt in eigene Tabellen und Textblöcke übernehmen.",
-  icon: "document",
+  icon: "extract",
   mount,
 };

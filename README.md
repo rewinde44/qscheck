@@ -1,14 +1,26 @@
+<img src="public/assets/mark.svg" alt="" width="56">
+
 # QS-Check
 
-QS-Check ist eine statische Browseranwendung für die Qualitätssicherung.
+**Qualitätssicherung im Browser – Toleranzen berechnen, Zeichnungen stempeln, PDF-Inhalte übernehmen.**
+
+QS-Check ist eine statische Webanwendung. Alle Daten bleiben im Browser: keine Konten, keine Datenbank, keine Telemetrie. PDF- und Word-Dateien werden lokal verarbeitet, Exporte als Dateien heruntergeladen. Live: <https://qscheck.pages.dev/>
+
+## Module
 
 | Modul | Funktion |
 | --- | --- |
-| Toleranzrechner | Unter- und Obergrenze aus Nennmaß und Abmaßen bestimmen oder Grenzmaße direkt eingeben |
-| Erstbemusterung | PDF-Zeichnungen stempeln, Merkmale samt Zeichnungsmaß und Messwerten erfassen und als PDF, Excel oder Q-DAS exportieren |
-| PDF-Extractor | PDF-Text oder lokal erkannten Scantext prüfen und in Tabellen, Textblöcke oder eine vorhandene Word-Datei übernehmen |
+| Toleranzrechner | Unter- und Obergrenze aus Nennmaß und Abmaßen bestimmen oder Grenzmaße direkt eingeben, mit Toleranzband-Grafik |
+| Erstbemusterung | PDF-Zeichnungen stempeln, Maße erkennen, Merkmale samt Zeichnungsmaß und Messwerten erfassen und als gestempelte PDF, Excel oder Q-DAS exportieren |
+| PDF-Extractor | PDF-Text oder lokal erkannten Scantext (Deutsch/Englisch) markieren und in Tabellen, Textblöcke oder eine vorhandene Word-Datei übernehmen |
 
-Die bereitgestellte Fassung verwendet vom Nutzer eingegebene Abmaße und Grenzmaße. Die PDF-Texterkennung enthält Modelle für Deutsch und Englisch. In der vereinfachten Word-Ansicht lassen sich Felder, Absätze und Tabellen im Haupttext einer `.docx` befüllen. Der Word-Download erstellt eine ausgefüllte Kopie.
+## Oberfläche
+
+- Seitenleiste mit Modulen, Übersicht mit Entwurfsstand je Modul und Speicherbelegung.
+- Befehlspalette (<kbd>Strg</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>) für Navigation, Sicherung und Darstellung; <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>3</kbd> öffnet die Module direkt.
+- Hell-, Dunkel- und Systemdarstellung; Zeichnungen bleiben auch im Dunkelmodus auf weißem Papier.
+- Automatisches Speichern mit Statusanzeige, mobil nutzbar.
+- Vollständige **Sicherung** aller QS-Check-Daten als JSON-Datei und Import auf einem anderen Gerät oder Browser.
 
 ## Lokal ausführen
 
@@ -32,7 +44,10 @@ Der Build erzeugt in `dist/` die statische Website einschließlich der Browserbi
 
 ## Datenhaltung
 
-Die Anwendung speichert Entwürfe und Einstellungen im lokalen Browserprofil. PDF- und Word-Dateien werden im Browser verarbeitet. Exporte werden als Dateien heruntergeladen. Beim Abruf der Website fallen technische Verbindungsdaten beim Hostinganbieter an.
+- Entwürfe und Einstellungen liegen im lokalen Browserprofil (`localStorage`, Schlüsselpräfix `qs-check:v1:`). Bestehende Daten früherer Versionen werden unverändert weiterverwendet.
+- Domain, Browser und Browserprofil bestimmen den Speicherbereich. Für einen Umzug unter „Daten & Datenschutz“ oder in der Übersicht eine Sicherung exportieren und am neuen Ort importieren. Sicherungen sind unverschlüsselt.
+- Das Löschen von Website-Daten oder private Sitzungen können Eingaben entfernen. Es gibt keine Serversicherung.
+- Beim Abruf der Website fallen technische Verbindungsdaten beim Hostinganbieter (Cloudflare Pages) an.
 
 ## Drittanbieterkomponenten
 

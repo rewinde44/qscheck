@@ -15,7 +15,7 @@ Im [Cloudflare-Dashboard](https://dash.cloudflare.com/) unter **Workers & Pages*
 
 | Einstellung | Wert |
 | --- | --- |
-| Project name | `qs-check` oder ein verfügbarer Name |
+| Project name | `qscheck` (ergibt `qscheck.pages.dev`) |
 | Production branch | `main` bzw. der Standardbranch des Repositories |
 | Framework preset | `None` |
 | Build command | `pnpm build` |
@@ -23,7 +23,7 @@ Im [Cloudflare-Dashboard](https://dash.cloudflare.com/) unter **Workers & Pages*
 | Root directory | leer lassen, damit Cloudflare in der Repository-Wurzel baut |
 | Environment variables | `PNPM_VERSION` mit dem Wert `11.25.0` |
 
-`.node-version` legt Node.js 24 fest. Cloudflare installiert die Abhängigkeiten aus `pnpm-lock.yaml` und veröffentlicht die Dateien aus `dist/`. Die Pages-Maske braucht keinen separaten Deploy-Befehl. Mit **Save and Deploy** starten. Die Adresse des erfolgreichen Deployments steht im Projekt und endet standardmäßig auf `.pages.dev`. Änderungen am Produktionsbranch lösen weitere Deployments aus.
+`.node-version` legt Node.js 24 fest, `.github/workflows/ci.yml` führt Tests und Build bei jedem Push aus. Cloudflare installiert die Abhängigkeiten aus `pnpm-lock.yaml` und veröffentlicht die Dateien aus `dist/`. Die Pages-Maske braucht keinen separaten Deploy-Befehl. Mit **Save and Deploy** starten. Die Adresse des erfolgreichen Deployments steht im Projekt und endet standardmäßig auf `.pages.dev`. Änderungen am Produktionsbranch lösen weitere Deployments aus.
 
 [Cloudflare Pages Git-Integration](https://developers.cloudflare.com/pages/get-started/git-integration/) · [Build-Umgebung](https://developers.cloudflare.com/pages/configuration/build-image/)
 

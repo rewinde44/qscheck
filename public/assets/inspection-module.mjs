@@ -871,6 +871,6 @@ export const inspectionModule = {
   id: "erstbemusterung",
   title: "Erstbemusterung",
   description: "PDF-Zeichnung stempeln und Merkmale als Q-DAS-Prüfplan oder Excel-Liste exportieren.",
-  icon: "target",
+  icon: "stamp",
   mount,
 };
