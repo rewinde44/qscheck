@@ -21,9 +21,9 @@ Im [Cloudflare-Dashboard](https://dash.cloudflare.com/) unter **Workers & Pages*
 | Build command | `pnpm build` |
 | Build output directory | `dist` |
 | Root directory | leer lassen, damit Cloudflare in der Repository-Wurzel baut |
-| Environment variables | `PNPM_VERSION` mit dem Wert `11.25.0` |
+| Environment variables | `PNPM_VERSION` = `11.25.0` und `NODE_VERSION` = `24` |
 
-`.node-version` legt Node.js 24 fest, `.github/workflows/ci.yml` führt Tests und Build bei jedem Push aus. Cloudflare installiert die Abhängigkeiten aus `pnpm-lock.yaml` und veröffentlicht die Dateien aus `dist/`. Die Pages-Maske braucht keinen separaten Deploy-Befehl. Mit **Save and Deploy** starten. Die Adresse des erfolgreichen Deployments steht im Projekt und endet standardmäßig auf `.pages.dev`. Änderungen am Produktionsbranch lösen weitere Deployments aus.
+`.node-version` legt Node.js 24 fest, `.github/workflows/ci.yml` führt Tests und Build bei jedem Push aus. Cloudflare installiert die Abhängigkeiten aus `pnpm-lock.yaml` und veröffentlicht die Dateien aus `dist/`. Die Pages-Maske braucht keinen separaten Deploy-Befehl. Mit **Save and Deploy** starten. Unter **Settings → Builds → Branch control** bei den Vorschau-Branches „All non-Production branches“ wählen, damit jeder andere Branch eine eigene Vorschauadresse erhält. Die Adresse des erfolgreichen Deployments steht im Projekt und endet standardmäßig auf `.pages.dev`. Änderungen am Produktionsbranch lösen weitere Deployments aus.
 
 [Cloudflare Pages Git-Integration](https://developers.cloudflare.com/pages/get-started/git-integration/) · [Build-Umgebung](https://developers.cloudflare.com/pages/configuration/build-image/)
 
