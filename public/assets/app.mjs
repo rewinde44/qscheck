@@ -1,6 +1,8 @@
 import { createBackup, createStore, parseBackup } from "./storage.mjs";
 import { toleranceModule } from "./tolerance-module.mjs";
-import { inspectionModule } from "./inspection-module.mjs";
+import { inspectionModule, loadSamples, newSampleRoute } from "./inspection-module.mjs";
+import { clearFiles, fileUsage, listFiles, putFile } from "./files.mjs";
+import { formatDate, summarize } from "./sample-data.mjs";
 import { extractorModule } from "./extractor-module.mjs";
 
 const modules = [toleranceModule, inspectionModule, extractorModule];
@@ -98,15 +100,35 @@ systemDark?.addEventListener("change", () => applyTheme());
 
 /* ---------- Backup ---------- */
 
-function exportBackup() {
-  const backup = createBackup(store);
+async function toBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  return btoa(binary);
+}
+
+function fromBase64(text) {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+async function exportBackup() {
+  let files = [];
+  try {
+    files = await Promise.all((await listFiles()).map(async file => ({ key: file.key, name: file.name, type: file.type, base64: await toBase64(file.data) })));
+  } catch {
+    toast("Zeichnungen und Nachweise konnten nicht gelesen werden – die Sicherung enthält nur die Eingaben.", "error");
+  }
+  const backup = createBackup(store, new Date(), files);
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
   const link = el("a", { href: URL.createObjectURL(blob), download: `qs-check-sicherung-${backup.exportedAt.slice(0, 10)}.json` });
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  toast(`Sicherung mit ${plural(Object.keys(backup.data).length, "Eintrag", "Einträgen")} exportiert.`, "ok");
+  toast(`Sicherung mit ${plural(Object.keys(backup.data).length, "Eintrag", "Einträgen")} und ${plural(files.length, "Datei", "Dateien")} exportiert.`, "ok");
 }
 
 const importInput = document.querySelector("#import-file");
@@ -115,12 +137,14 @@ importInput.addEventListener("change", async () => {
   importInput.value = "";
   if (!file) return;
   try {
-    if (file.size > 20 * 1024 * 1024) throw new Error("Die Datei ist zu groß für eine QS-Check-Sicherung.");
-    const { data, exportedAt } = parseBackup(await file.text());
+    if (file.size > 500 * 1024 * 1024) throw new Error("Die Datei ist zu groß für eine QS-Check-Sicherung.");
+    const { data, files, exportedAt } = parseBackup(await file.text());
     const date = exportedAt ? new Date(exportedAt).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" }) : "unbekannt";
     const count = Object.keys(data).length;
-    if (!window.confirm(`Sicherung vom ${date} mit ${plural(count, "Eintrag", "Einträgen")} importieren?\n\nDie aktuellen QS-Check-Daten in diesem Browser werden dabei ersetzt.`)) return;
+    if (!window.confirm(`Sicherung vom ${date} mit ${plural(count, "Eintrag", "Einträgen")} und ${plural(files.length, "Datei", "Dateien")} importieren?\n\nDie aktuellen QS-Check-Daten in diesem Browser werden dabei ersetzt.`)) return;
     if (!store.restore(data)) throw new Error("Der Browser-Speicher ist voll oder nicht verfügbar.");
+    await clearFiles().catch(() => {});
+    for (const item of files) await putFile(item.key, { name: item.name, type: item.type, data: fromBase64(item.base64) });
     applyTheme();
     renderRoute({ force: true });
     toast("Sicherung importiert.", "ok");
@@ -133,17 +157,22 @@ importInput.addEventListener("change", async () => {
 
 function summary() {
   const data = store.snapshot();
-  const keys = Object.keys(data);
-  const drawings = keys.filter(key => key.startsWith("inspection:"));
-  const features = drawings.reduce((sum, key) => sum + (Array.isArray(data[key]?.features) ? data[key].features.length : 0), 0);
+  const samples = loadSamples(store).map(sample => ({ sample, summary: summarize(sample) }));
+  const open = samples.filter(item => !item.summary.closed);
+  const features = samples.reduce((sum, item) => sum + item.sample.features.length, 0);
   const blocks = Array.isArray(data["extractor:draft"]) ? data["extractor:draft"].length : 0;
   const nominal = typeof data["tolerance:comparison"]?.nominal === "string" ? data["tolerance:comparison"].nominal.trim() : "";
-  return { drawings: drawings.length, features, blocks, nominal, ...store.usage() };
+  return {
+    samples, open, overdue: open.filter(item => item.summary.overdue).length, features, blocks, nominal, ...store.usage(),
+  };
 }
 
 function moduleMeta(id, info) {
   if (id === "toleranz") return info.nominal ? `Zuletzt: ${info.nominal} mm` : "Kein Entwurf";
-  if (id === "erstbemusterung") return info.drawings ? `${plural(info.drawings, "Zeichnung", "Zeichnungen")} · ${plural(info.features, "Merkmal", "Merkmale")}` : "Keine Zeichnung gespeichert";
+  if (id === "erstbemusterung") {
+    if (!info.samples.length) return "Noch keine Bemusterung";
+    return `${info.open.length} offen${info.overdue ? ` · ${info.overdue} überfällig` : ""} · ${info.samples.length - info.open.length} abgeschlossen`;
+  }
   if (id === "pdf-extractor") return info.blocks ? `${plural(info.blocks, "Block", "Blöcke")} im Entwurf` : "Leeres Blatt";
   return "";
 }
@@ -151,12 +180,17 @@ function moduleMeta(id, info) {
 function renderStats(target) {
   const info = summary();
   const items = [
-    ["Zeichnungen", info.drawings],
+    ["Bemusterungen", info.samples.length],
     ["Merkmale", info.features],
-    ["Extractor-Blöcke", info.blocks],
+    ["Dateien", "…"],
     ["Speicher", formatBytes(info.bytes)],
   ];
-  target.replaceChildren(...items.map(([label, value]) => el("div", {}, el("dt", { text: label }), el("dd", { text: typeof value === "number" ? value.toLocaleString("de-DE") : value }))));
+  const values = items.map(([, value]) => el("dd", { text: typeof value === "number" ? value.toLocaleString("de-DE") : value }));
+  target.replaceChildren(...items.map(([label], index) => el("div", {}, el("dt", { text: label }), values[index])));
+  fileUsage().then(files => {
+    values[2].textContent = files.files.toLocaleString("de-DE");
+    values[3].textContent = formatBytes(info.bytes + files.bytes);
+  });
   if (!store.available) {
     target.after(el("p", { class: "note warn", text: "Der Browser-Speicher ist nicht verfügbar (z. B. private Sitzung oder gesperrte Website-Daten). Eingaben bleiben nur bis zum Schließen erhalten." }));
   }
@@ -183,6 +217,26 @@ function renderHome() {
     grid.append(tile);
   });
   renderStats(view.querySelector("#stats"));
+  const upcoming = view.querySelector("#upcoming");
+  const items = [...info.open].sort((left, right) => (left.sample.info.dueDate || "9999").localeCompare(right.sample.info.dueDate || "9999")).slice(0, 5);
+  if (!items.length) {
+    upcoming.append(el("p", { class: "muted small empty-line", text: info.samples.length ? "Keine offenen Bemusterungen – alles abgeschlossen." : "Noch keine Bemusterung angelegt." }));
+  }
+  for (const { sample, summary: result } of items) {
+    const bar = el("span");
+    bar.style.width = `${result.progress}%`;
+    const title = [sample.meta.part, sample.meta.description].filter(Boolean).join(" · ") || "Neue Bemusterung";
+    upcoming.append(el("a", { class: "sample-row", href: `#erstbemusterung/${sample.id}` },
+      el("span", { class: "sample-row-main" },
+        el("span", { class: "sample-row-number" }, sample.number, el("span", { class: `badge ${result.status.tone}`, text: result.status.label })),
+        el("span", { class: "sample-row-title", text: title }),
+        el("span", { class: "sample-row-meta", text: sample.info.supplier })),
+      el("span", { class: "sample-row-side" },
+        el("span", { class: `sample-row-due${result.overdue ? " overdue" : ""}`, text: sample.info.dueDate ? `Fällig ${formatDate(sample.info.dueDate)}` : "Ohne Termin" }),
+        el("span", { class: "progress" }, bar)),
+      icon("chevron")));
+  }
+  if (info.open.length > items.length) upcoming.append(el("a", { class: "link-more", href: "#erstbemusterung", text: `Alle ${info.open.length} offenen Bemusterungen anzeigen` }));
 }
 
 function renderPrivacy() {
@@ -190,6 +244,7 @@ function renderPrivacy() {
   renderStats(view.querySelector("#stats"));
   view.querySelector("#clear-data").addEventListener("click", () => {
     if (!window.confirm("Alle lokalen QS-Check-Eingaben in diesem Browserprofil löschen?\n\nTipp: Exportiere vorher eine Sicherung.")) return;
+    clearFiles().catch(() => {});
     if (store.clear()) {
       applyTheme();
       renderRoute({ force: true });
@@ -204,23 +259,36 @@ function routeTitle(route, module) {
   return module?.title ?? (route === "datenschutz" ? "Daten & Datenschutz" : "Übersicht");
 }
 
+function setCrumbs(items) {
+  const nav = document.querySelector("#crumbs");
+  const parts = [{ label: "QS-Check", href: "#start" }, ...items];
+  nav.replaceChildren();
+  parts.forEach((item, index) => {
+    if (index) nav.append(icon("chevron"));
+    nav.append(item.href && index < parts.length - 1 ? el("a", { href: item.href, text: item.label }) : el("span", { text: item.label }));
+  });
+}
+
 function renderRoute({ moveFocus = false, force = false } = {}) {
   const fragment = location.hash.slice(1);
   if (fragment === "inhalt" && currentRoute) return;
-  const module = modules.find(item => item.id === fragment || item.aliases?.includes(fragment));
-  const route = module?.id ?? (fragment === "datenschutz" ? fragment : "start");
-  if (route === currentRoute && !force) return;
+  const [head, ...rest] = fragment.split("/");
+  const module = modules.find(item => item.id === head || item.aliases?.includes(head));
+  const params = module ? rest.map(part => decodeURIComponent(part)).filter(Boolean) : [];
+  const route = module?.id ?? (head === "datenschutz" ? head : "start");
+  const routeKey = [route, params[0] ?? ""].join("/");
+  if (routeKey === currentRoute && !force) return;
   disposeRoute?.();
   disposeRoute = undefined;
-  currentRoute = route;
+  currentRoute = routeKey;
   view.dataset.route = route;
-  disposeRoute = module?.mount(view, store);
+  const title = routeTitle(route, module);
+  setCrumbs(route === "start" ? [{ label: "Übersicht" }] : [{ label: title }]);
+  disposeRoute = module?.mount(view, store, { params, setCrumbs, toast });
   if (route === "datenschutz") renderPrivacy();
   else if (!module) renderHome();
 
-  const title = routeTitle(route, module);
   document.title = `${route === "start" ? "Arbeitsplatz" : title} · QS-Check`;
-  document.querySelector("#crumb-current").textContent = title;
   document.querySelectorAll("[data-nav]").forEach(link => {
     if (link.dataset.nav === route) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -228,8 +296,10 @@ function renderRoute({ moveFocus = false, force = false } = {}) {
   closeMenu();
   if (moveFocus) {
     const heading = view.querySelector("h1");
-    heading.tabIndex = -1;
-    heading.focus({ preventScroll: true });
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
     window.scrollTo(0, 0);
   }
 }
@@ -268,6 +338,11 @@ function commands() {
     ...modules.map((module, index) => ({
       group: "Navigation", label: module.title, icon: module.icon, hint: `Alt ${index + 1}`,
       keywords: `${module.description} ${module.aliases?.join(" ") ?? ""}`, run: go(`#${module.id}`),
+    })),
+    { group: "Erstbemusterung", label: "Neue Erstbemusterung", icon: "plus", hint: "Alt N", keywords: "anlegen neu bemusterung empb", run: () => { location.hash = newSampleRoute(store); } },
+    ...loadSamples(store).slice(0, 40).map(sample => ({
+      group: "Erstbemusterung", label: `${sample.number} · ${[sample.meta.part, sample.meta.description].filter(Boolean).join(" ") || "Neue Bemusterung"}`,
+      icon: "stamp", keywords: `${sample.info.supplier} ${sample.meta.drawing} ${sample.info.orderNo}`, run: go(`#erstbemusterung/${sample.id}`),
     })),
     { group: "Navigation", label: "Daten & Datenschutz", icon: "shield", keywords: "privacy lokal löschen", run: go("#datenschutz") },
     { group: "Daten", label: "Sicherung exportieren", icon: "download", keywords: "backup json speichern download", run: exportBackup },
@@ -366,6 +441,7 @@ document.addEventListener("click", event => {
   else if (action === "toggle-theme") setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   else if (action === "export-backup") exportBackup();
   else if (action === "import-backup") importInput.click();
+  else if (action === "new-sample") location.hash = newSampleRoute(store);
 });
 
 document.addEventListener("keydown", event => {
@@ -382,6 +458,11 @@ document.addEventListener("keydown", event => {
   }
   const editable = event.target.closest?.("input, textarea, select, [contenteditable]");
   const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
+  if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyN" && !editable) {
+    event.preventDefault();
+    location.hash = newSampleRoute(store);
+    return;
+  }
   if (event.altKey && !event.ctrlKey && !event.metaKey && digit && !editable && modules[digit - 1]) {
     event.preventDefault();
     location.hash = `#${modules[digit - 1].id}`;

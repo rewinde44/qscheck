@@ -68,7 +68,7 @@ export async function stampedPdf(bytes, features, library, meta = {}) {
   return pdf.save();
 }
 
-function pdfText(value, font, size, width) {
+export function pdfText(value, font, size, width) {
   let text = String(value ?? "").replace(/[\r\n\t]/g, " ").replace(/[⌀∅]/g, "Ø").replace(/−/g, "-");
   text = Array.from(text, character => {
     try { font.encodeText(character); return character; }

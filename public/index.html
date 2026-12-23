@@ -51,11 +51,7 @@
     <div class="main-col">
       <header class="topbar">
         <button class="icon-btn menu-btn" type="button" data-action="open-menu" aria-label="Menü öffnen" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#menu"></use></svg></button>
-        <nav class="crumbs" aria-label="Pfad">
-          <a href="#start">QS-Check</a>
-          <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#chevron"></use></svg>
-          <span id="crumb-current">Übersicht</span>
-        </nav>
+        <nav class="crumbs" id="crumbs" aria-label="Pfad"></nav>
         <span id="save-state" class="save-state" role="status"></span>
         <button class="icon-btn" type="button" data-action="toggle-theme" aria-label="Hell/Dunkel umschalten" title="Hell/Dunkel umschalten"><svg class="icon" aria-hidden="true"><use class="theme-icon" href="./assets/icons.svg#moon"></use></svg></button>
         <button class="icon-btn" type="button" data-action="palette" aria-label="Befehle öffnen" title="Befehle (Strg K)"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"></use></svg></button>
@@ -92,11 +88,20 @@
         <button class="btn" type="button" data-action="palette"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"></use></svg>Befehle<kbd data-shortcut>Strg K</kbd></button>
       </div>
       <div class="module-grid" id="module-grid"></div>
+      <section class="card upcoming" aria-labelledby="upcoming-title">
+        <div class="card-head">
+          <span class="card-icon teal"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#stamp"></use></svg></span>
+          <div><h2 id="upcoming-title">Anstehende Bemusterungen</h2><p class="muted small">Offene Vorgänge nach Fälligkeit</p></div>
+          <span class="spacer"></span>
+          <button class="btn primary" type="button" data-action="new-sample"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#plus"></use></svg>Neue Bemusterung</button>
+        </div>
+        <div class="sample-list compact" id="upcoming"></div>
+      </section>
       <div class="home-grid">
         <section class="card" aria-labelledby="local-title">
           <div class="card-head">
             <span class="card-icon ok"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#database"></use></svg></span>
-            <div><h2 id="local-title">Lokale Daten</h2><p class="muted small">Gespeichert im Browserprofil, ohne Konto und Server.</p></div>
+            <div><h2 id="local-title">Lokale Daten</h2><p class="muted small">Gespeichert im Browserprofil, ohne Konto und Server. Sicherungen enthalten auch Zeichnungen und Nachweise.</p></div>
           </div>
           <dl class="stats" id="stats"></dl>
           <div class="button-row">
@@ -112,8 +117,10 @@
           <ul class="tips">
             <li><span><kbd data-shortcut>Strg K</kbd></span>Befehlspalette: Module öffnen, Sicherung, Darstellung</li>
             <li><span><kbd>Alt</kbd> <kbd>1</kbd>–<kbd>3</kbd></span>Direkt zu Toleranzrechner, Erstbemusterung, PDF-Extractor</li>
+            <li><span><kbd>Alt</kbd> <kbd>N</kbd></span>Neue Erstbemusterung anlegen</li>
             <li><span><kbd>Esc</kbd></span>Stempelmodus oder Dialog beenden</li>
-            <li><span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#stamp"></use></svg></span>Gespeicherte Merkmale erscheinen wieder, wenn du dieselbe PDF öffnest</li>
+            <li><span><kbd>Enter</kbd></span>In der Messwerttabelle zum nächsten Merkmal desselben Prüflings springen</li>
+            <li><span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#stamp"></use></svg></span>Zeichnungen und Nachweise bleiben mit der Bemusterung im Browser gespeichert</li>
           </ul>
         </section>
       </div>
@@ -135,7 +142,7 @@
       <div class="privacy-layout">
         <div class="card prose">
           <h2>Speicherung auf diesem Gerät</h2>
-          <p>QS-Check speichert Einstellungen und Entwürfe im Browserprofil (<code>localStorage</code>). Geöffnete PDF- und Word-Dateien verbleiben im Arbeitsspeicher. In der Erstbemusterung kannst du gespeicherte Merkmale wieder aufrufen, indem du dieselbe PDF öffnest. Änderungen an Word-Dateien sicherst du mit dem Download.</p>
+          <p>QS-Check speichert Einstellungen, Entwürfe und Bemusterungen im Browserprofil (<code>localStorage</code>). Zeichnungen und angehängte Nachweise einer Bemusterung legt QS-Check im lokalen Dateispeicher des Browsers (<code>IndexedDB</code>) ab. Im PDF-Extractor geöffnete Dateien verbleiben nur im Arbeitsspeicher; Änderungen an Word-Dateien sicherst du mit dem Download.</p>
           <p>Das Löschen von Website-Daten oder das Beenden einer privaten Sitzung kann die Eingaben entfernen. Personen mit Zugriff auf dein Browserprofil können die Daten einsehen. Es gibt keine Serversicherung und keine Gerätesynchronisierung.</p>
           <h2>Auslieferung der Anwendung</h2>
           <p>Bei der Auslieferung über Cloudflare Pages verarbeitet der Hostingdienst technische Abrufdaten wie die IP-Adresse. Dokumente, Texterkennung und Exporte verarbeitet QS-Check im Browser. Es werden keine Analyse- oder Tracking-Dienste eingebunden.</p>
@@ -150,7 +157,7 @@
             <button class="btn full" type="button" data-action="import-backup"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#upload"></use></svg>Sicherung importieren</button>
             <button id="clear-data" class="btn full danger-outline" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#trash"></use></svg>QS-Check-Daten löschen</button>
           </div>
-          <p class="hint">Löschen entfernt gespeicherte Eingaben aller Module und den gemeinsamen Artikelbezug in diesem Browserprofil.</p>
+          <p class="hint">Löschen entfernt alle Bemusterungen, Zeichnungen, Nachweise und Entwürfe von QS-Check in diesem Browserprofil.</p>
         </aside>
       </div>
     </section>

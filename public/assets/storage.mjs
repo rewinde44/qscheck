@@ -42,6 +42,18 @@ export function createStore(getStorage = () => globalThis.localStorage) {
       }
       return available;
     },
+    remove(key) {
+      cache.delete(key);
+      try {
+        getStorage().removeItem(prefix + key);
+      } catch {
+        // Nothing stored to remove.
+      }
+    },
+    /** All records whose key starts with the given text, as [key, value] pairs. */
+    list(start) {
+      return Object.entries(this.snapshot()).filter(([key]) => key.startsWith(start));
+    },
     /** Number of records and their approximate size in bytes (UTF-16). */
     usage() {
       try {
@@ -92,8 +104,9 @@ export function createStore(getStorage = () => globalThis.localStorage) {
   };
 }
 
-export function createBackup(store, now = new Date()) {
-  return { format: backupFormat, version: 1, exportedAt: now.toISOString(), data: store.snapshot() };
+/** files: [{ key, name, type, base64 }] from the local file store (drawings, certificates). */
+export function createBackup(store, now = new Date(), files = []) {
+  return { format: backupFormat, version: 2, exportedAt: now.toISOString(), data: store.snapshot(), files };
 }
 
 /** Validates an uploaded backup file and returns its records, or throws a German error message. */
@@ -104,12 +117,16 @@ export function parseBackup(text) {
   } catch {
     throw new Error("Die Datei ist keine gültige JSON-Datei.");
   }
-  if (parsed?.format !== backupFormat || parsed.version !== 1) {
+  if (parsed?.format !== backupFormat || ![1, 2].includes(parsed.version)) {
     throw new Error("Die Datei ist keine QS-Check-Sicherung.");
   }
   const { data } = parsed;
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Die Sicherung enthält keine Daten.");
   const valid = Object.keys(data).every(key => key.length > 0 && key.length <= 2000 && !/[\u0000-\u001f]/.test(key));
   if (!valid) throw new Error("Die Sicherung enthält ungültige Schlüssel.");
-  return { data, exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : null };
+  const files = Array.isArray(parsed.files) ? parsed.files : [];
+  const filesValid = files.every(file => file && typeof file.key === "string" && typeof file.base64 === "string"
+    && /^[A-Za-z0-9+/]*={0,2}$/.test(file.base64));
+  if (!filesValid) throw new Error("Die Sicherung enthält beschädigte Dateien.");
+  return { data, files, exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : null };
 }

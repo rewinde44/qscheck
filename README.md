@@ -11,8 +11,21 @@ QS-Check ist eine statische Webanwendung. Alle Daten bleiben im Browser: keine K
 | Modul | Funktion |
 | --- | --- |
 | Toleranzrechner | Unter- und Obergrenze aus Nennmaß und Abmaßen bestimmen oder Grenzmaße direkt eingeben, mit Toleranzband-Grafik |
-| Erstbemusterung | PDF-Zeichnungen stempeln, Maße erkennen, Merkmale samt Zeichnungsmaß und Messwerten erfassen und als gestempelte PDF, Excel oder Q-DAS exportieren |
+| Erstbemusterung | Kompletter Bemusterungsprozess als Vorgang – siehe unten |
 | PDF-Extractor | PDF-Text oder lokal erkannten Scantext (Deutsch/Englisch) markieren und in Tabellen, Textblöcke oder eine vorhandene Word-Datei übernehmen |
+
+## Erstbemusterung
+
+Jede Bemusterung ist ein Vorgang mit Nummer (`EMP-Jahr-lfd. Nr.`), Status, Fälligkeit und Fortschritt. Die Übersicht zeigt offene, überfällige und entscheidungsreife Vorgänge; Suche nach Teilenummer, Bezeichnung oder Lieferant.
+
+1. **Stammdaten** – Teil, Zeichnung/Index, Werkstoff, Anlass, Vorlagestufe, Prüflinge je Merkmal, Eingang, Termin, Prüfer/in, Lieferant, Bestellung, Lieferschein, Charge.
+2. **Zeichnung & Merkmale** – PDF-Zeichnung stempeln, Maße automatisch erkennen, Toleranzen und Prüfmittel je Merkmal. Die Zeichnung wird mit dem Vorgang lokal gespeichert.
+3. **Messwerte** – Tabelle Merkmale × Prüflinge mit sofortiger i.O./n.i.O.-Bewertung, Mittelwert, Standardabweichung und Cpk (ab 5 Werten); Enter-Navigation und Einfügen aus Excel.
+4. **Prüfumfang** – Checkliste je Vorlagestufe (Werkstoff, Funktion, Optik, Kennzeichnung, Materialdaten, Prozessnachweise …) mit Status, Hinweis und angehängten Nachweisen.
+5. **Abweichungen** – n.i.O.-Merkmale und -Prüfungen werden vorgeschlagen; Maßnahme, Verantwortlich, Termin, Status.
+6. **Entscheidung** – Prüfstand mit offenen Punkten, Vorschlag, Freigabe / Freigabe mit Auflagen / Ablehnung, Abschluss mit Name und Datum, Nachbemusterung mit einem Klick.
+
+Exporte: **Erstmusterprüfbericht (PDF)** mit Deckblatt, Merkmalliste, Prüfumfang, Abweichungen, Unterschriftsfeldern und gestempelter Zeichnung; gestempelte Zeichnung, Merkmalliste (Excel) und Q-DAS (.dfd/.dfq).
 
 ## Oberfläche
 
@@ -44,7 +57,9 @@ Der Build erzeugt in `dist/` die statische Website einschließlich der Browserbi
 
 ## Datenhaltung
 
-- Entwürfe und Einstellungen liegen im lokalen Browserprofil (`localStorage`, Schlüsselpräfix `qs-check:v1:`). Bestehende Daten früherer Versionen werden unverändert weiterverwendet.
+- Entwürfe, Bemusterungen und Einstellungen liegen im lokalen Browserprofil (`localStorage`, Schlüsselpräfix `qs-check:v1:`). Zeichnungen und Nachweis-Dateien liegen im lokalen Dateispeicher des Browsers (`IndexedDB`, Datenbank `qs-check-files`).
+- Zeichnungsentwürfe früherer Versionen werden beim ersten Öffnen automatisch in Bemusterungen übernommen; die PDF wird dann einmal erneut geöffnet.
+- Sicherungen (JSON) enthalten alle Eingaben sowie Zeichnungen und Nachweise.
 - Domain, Browser und Browserprofil bestimmen den Speicherbereich. Für einen Umzug unter „Daten & Datenschutz“ oder in der Übersicht eine Sicherung exportieren und am neuen Ort importieren. Sicherungen sind unverschlüsselt.
 - Das Löschen von Website-Daten oder private Sitzungen können Eingaben entfernen. Es gibt keine Serversicherung.
 - Beim Abruf der Website fallen technische Verbindungsdaten beim Hostinganbieter (Cloudflare Pages) an.

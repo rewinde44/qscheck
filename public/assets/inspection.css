@@ -148,3 +148,8 @@
 }
 .inspection-panel-header .file-button { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .inspection-panel-header .file-button:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.sample-detail .inspection-workbench { height: calc(100dvh - var(--topbar) - 230px); min-height: 460px; }
+.sample-detail .inspection-status:empty { display: none; }
+@media (max-width: 640px) {
+  .sample-detail .inspection-workbench { height: auto; }
+}
