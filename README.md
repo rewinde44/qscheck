@@ -14,18 +14,20 @@ QS-Check ist eine statische Webanwendung. Alle Daten bleiben im Browser: keine K
 | Erstbemusterung | Kompletter Bemusterungsprozess als Vorgang – siehe unten |
 | PDF-Extractor | PDF-Text oder lokal erkannten Scantext (Deutsch/Englisch) markieren und in Tabellen, Textblöcke oder eine vorhandene Word-Datei übernehmen |
 
-## Erstbemusterung
+## Erstbemusterung (Vorbereitung für Babtec)
 
-Jede Bemusterung ist ein Vorgang mit Nummer (`EMP-Jahr-lfd. Nr.`), Status, Fälligkeit und Fortschritt. Die Übersicht zeigt offene, überfällige und entscheidungsreife Vorgänge; Suche nach Teilenummer, Bezeichnung oder Lieferant.
+QS-Check ergänzt das CAQ-System **Babtec**, ersetzt es aber nicht: Hier wird eine Bemusterung gemeinsam mit der Technik geplant und vorbereitet, die Nachweise werden erstellt und anschließend gesammelt in Babtec hochgeladen. Lieferdaten, Bewertung, Freigabe und Maßnahmen werden ausschließlich in Babtec geführt – so entsteht keine doppelte Datenpflege.
 
-1. **Stammdaten** – Teil, Zeichnung/Index, Werkstoff, Anlass, Vorlagestufe, Prüflinge je Merkmal, Eingang, Termin, Prüfer/in, Lieferant, Bestellung, Lieferschein, Charge.
-2. **Zeichnung & Merkmale** – PDF-Zeichnung stempeln, Maße automatisch erkennen, Toleranzen und Prüfmittel je Merkmal. Die Zeichnung wird mit dem Vorgang lokal gespeichert.
-3. **Messwerte** – Tabelle Merkmale × Prüflinge mit sofortiger i.O./n.i.O.-Bewertung, Mittelwert, Standardabweichung und Cpk (ab 5 Werten); Enter-Navigation und Einfügen aus Excel.
-4. **Prüfumfang** – Checkliste je Vorlagestufe (Werkstoff, Funktion, Optik, Kennzeichnung, Materialdaten, Prozessnachweise …) mit Status, Hinweis und angehängten Nachweisen.
-5. **Abweichungen** – n.i.O.-Merkmale und -Prüfungen werden vorgeschlagen; Maßnahme, Verantwortlich, Termin, Status.
-6. **Entscheidung** – Prüfstand mit offenen Punkten, Vorschlag, Freigabe / Freigabe mit Auflagen / Ablehnung, Abschluss mit Name und Datum, Nachbemusterung mit einem Klick.
+1. **Planung** – Teil, Zeichnung/Index, Werkstoff, Babtec-Vorgangsnummer, Anlass, Vorlagestufe, Prüflinge, Termine, Beteiligte (QS, Technik, Lieferant).
+2. **Zeichnung & Merkmale** – PDF-Zeichnung stempeln, Maße automatisch erkennen, Toleranz, Prüfmittel und besondere Merkmale (BM/SC, CC) je Merkmal.
+3. **Nachweise** – Checkliste je Vorlagestufe mit Verantwortlichem, Termin, Status, Hinweis und angehängten Dateien.
+4. **Abstimmung** – Klärungspunkte mit der Technik (Frage, Ergebnis/Festlegung, Verantwortlich, Termin); Vorschläge aus unklaren Toleranzen, besonderen Merkmalen ohne Prüfmittel und n.i.O.-Ergebnissen.
+5. **Messwerte** – Tabelle Merkmale × Prüflinge mit i.O./n.i.O., Mittelwert, Streuung und Cpk (ab 5 Werten); Enter-Navigation und Einfügen aus Excel.
+6. **Übergabe Babtec** – Vorbereitungsstand, **Babtec-Paket (ZIP)** und Markierung „an Babtec übergeben“; danach kann der Vorgang lokal gelöscht werden.
 
-Exporte: **Erstmusterprüfbericht (PDF)** mit Deckblatt, Merkmalliste, Prüfumfang, Abweichungen, Unterschriftsfeldern und gestempelter Zeichnung; gestempelte Zeichnung, Merkmalliste (Excel) und Q-DAS (.dfd/.dfq).
+**Babtec-Paket:** Prüfbericht (PDF, ohne Freigabeblock), gestempelte Zeichnung, Merkmalliste (Excel), Q-DAS (.dfq/.dfd), Bemusterungsplan (PDF), alle Nachweis-Dateien und `Inhalt.txt` mit dem Verwendungszweck jeder Datei. Dateinamen beginnen mit der Babtec-Vorgangsnummer. Welche Importe (Excel, Q-DAS) in Babtec eingerichtet sind, legt die Babtec-Administration fest; ohne Import werden die Dateien als Dokumente zum Vorgang abgelegt.
+
+**Zusammenarbeit:** Da jede Person nur im eigenen Browser speichert, erstellt „Weitergeben“ eine Austauschdatei (`.qscheck.json`) mit Zeichnung und Nachweisen. Die Technik öffnet sie über „Datei öffnen“, ergänzt und schickt sie zurück; beim Öffnen wird der Stand verglichen und vor dem Ersetzen nachgefragt. Es gibt keine gleichzeitige Bearbeitung.
 
 ## Oberfläche
 
@@ -58,7 +60,7 @@ Der Build erzeugt in `dist/` die statische Website einschließlich der Browserbi
 ## Datenhaltung
 
 - Entwürfe, Bemusterungen und Einstellungen liegen im lokalen Browserprofil (`localStorage`, Schlüsselpräfix `qs-check:v1:`). Zeichnungen und Nachweis-Dateien liegen im lokalen Dateispeicher des Browsers (`IndexedDB`, Datenbank `qs-check-files`).
-- Zeichnungsentwürfe früherer Versionen werden beim ersten Öffnen automatisch in Bemusterungen übernommen; die PDF wird dann einmal erneut geöffnet.
+- Zeichnungsentwürfe früherer Versionen werden beim ersten Öffnen automatisch in Bemusterungen übernommen; die PDF wird dann einmal erneut geöffnet. Bereits abgeschlossene Bemusterungen der Vorversion gelten als an Babtec übergeben.
 - Sicherungen (JSON) enthalten alle Eingaben sowie Zeichnungen und Nachweise.
 - Domain, Browser und Browserprofil bestimmen den Speicherbereich. Für einen Umzug unter „Daten & Datenschutz“ oder in der Übersicht eine Sicherung exportieren und am neuen Ort importieren. Sicherungen sind unverschlüsselt.
 - Das Löschen von Website-Daten oder private Sitzungen können Eingaben entfernen. Es gibt keine Serversicherung.

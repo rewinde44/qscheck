@@ -23,6 +23,7 @@ const files = [
   "assets/pdf-workbench.mjs",
   "assets/sample-data.mjs",
   "assets/sample-report.mjs",
+  "assets/sample-share.mjs",
   "assets/storage.mjs",
   "assets/styles.css",
   "assets/tolerance-module.mjs",

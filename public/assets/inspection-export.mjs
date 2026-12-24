@@ -19,6 +19,26 @@ export function loadExcel() {
   return excelPromise;
 }
 
+let zipPromise;
+
+export function loadZip() {
+  if (globalThis.JSZip) return Promise.resolve(globalThis.JSZip);
+  zipPromise ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = new URL("../vendor/jszip.js", import.meta.url).href;
+    script.onload = () => resolve(globalThis.JSZip);
+    script.onerror = () => {
+      zipPromise = null;
+      script.remove();
+      reject(new Error("Die ZIP-Bibliothek konnte nicht geladen werden."));
+    };
+    document.head.append(script);
+  });
+  return zipPromise;
+}
+
+const specialLabels = { SC: "BM / SC", CC: "CC" };
+
 function numeric(value) {
   return value === undefined ? null : value / scale;
 }
@@ -38,8 +58,8 @@ export async function excelPlan(meta, rows, library) {
   const { Workbook } = library ?? await loadExcel();
   const workbook = new Workbook();
   const sheet = workbook.addWorksheet("Merkmalliste", { views: [{ state: "frozen", ySplit: 5 }] });
-  sheet.columns = [16, 10, 32, 30, 14, 15, 15, 12, 48, 12, 46, 27, 13].map(width => ({ width }));
-  sheet.mergeCells("A1:M1");
+  sheet.columns = [16, 10, 32, 30, 14, 15, 15, 12, 48, 12, 46, 27, 13, 28, 18].map(width => ({ width }));
+  sheet.mergeCells("A1:O1");
   sheet.getCell("A1").value = "Erstbemusterung · Merkmalliste";
   sheet.getCell("A1").font = { bold: true, size: 17, color: { argb: "FF173C33" } };
   sheet.getRow(1).height = 28;
@@ -52,7 +72,7 @@ export async function excelPlan(meta, rows, library) {
     A3: "Zeichnung", B3: meta.drawing, D3: "Revision", E3: meta.revision,
   })) sheet.getCell(address).value = value;
   styleHeader(sheet, 5, ["Stempel", "Seite", "Merkmal", "Zeichnungsmaß / Prüfvorgabe", "Nennmaß", "Untergrenze", "Obergrenze",
-    "Einheit", "Norm / Kategorie", "Klasse", "Prüfhinweis", "Merkmalsart", "Prüflinge"]);
+    "Einheit", "Norm / Kategorie", "Klasse", "Prüfhinweis", "Merkmalsart", "Prüflinge", "Prüfmittel", "Besonderes Merkmal"]);
   rows.forEach((row, index) => {
     const standard = row.attributive ? undefined : standards[row.standard];
     const category = standard?.variants[row.category]?.label;
@@ -61,7 +81,7 @@ export async function excelPlan(meta, rows, library) {
       row.number, row.page, featureName(row), row.attributive ? row.specification : row.dimension, numeric(row.nominal),
       row.error ? null : numeric(row.minimum), row.error ? null : numeric(row.maximum),
       row.unit ?? "", row.attributive ? "" : source, row.attributive ? "" : row.grade, row.error ?? "",
-      featureType(row).label, row.measurements?.length ?? 0,
+      featureType(row).label, row.measurements?.length ?? 0, row.gauge ?? "", specialLabels[row.special] ?? "",
     ]);
     record.eachCell({ includeEmpty: true }, cell => {
       if (index % 2 === 0) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F7F4" } };
@@ -69,7 +89,7 @@ export async function excelPlan(meta, rows, library) {
     });
   });
   for (const column of [5, 6, 7]) sheet.getColumn(column).numFmt = "0.######";
-  sheet.autoFilter = { from: "A5", to: `M${5 + rows.length}` };
+  sheet.autoFilter = { from: "A5", to: `O${5 + rows.length}` };
   if (rows.some(row => row.measurements?.length)) {
     const readings = workbook.addWorksheet("Messwerte", { views: [{ state: "frozen", ySplit: 1 }] });
     readings.columns = [14, 12, 36, 16, 13, 15, 32].map(width => ({ width }));

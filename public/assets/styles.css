@@ -487,3 +487,19 @@ label.field > span { font-weight: 600; font-size: 12.5px; color: var(--text-2); 
   .step { padding: 8px 10px; }
 }
 .sample-row-number .badge { font-family: var(--font); }
+
+/* Babtec-Vorbereitung */
+.hero-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.check-fields { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(130px, 160px) minmax(200px, 2fr); gap: 10px; margin-top: 12px; }
+.check-fields .field { margin: 0; }
+.handover-steps { margin: 0 0 14px; padding-left: 20px; color: var(--text-2); font-size: 13.5px; line-height: 1.6; }
+.handover-steps code { font-size: 12.5px; }
+.sample-head-side .btn.small { margin-top: 4px; }
+.measure-name .badge { margin-left: 6px; vertical-align: 1px; }
+@media (max-width: 760px) {
+  .check-fields { grid-template-columns: 1fr 1fr; }
+  .check-fields .check-note { grid-column: 1 / -1; }
+  .hero-actions { width: 100%; }
+  .hero-actions .btn { flex: 1 1 100%; justify-content: center; }
+}
+.decision-side .btn.full { white-space: normal; text-align: left; }

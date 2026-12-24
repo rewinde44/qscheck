@@ -1,13 +1,13 @@
 import { createBackup, createStore, parseBackup } from "./storage.mjs";
 import { toleranceModule } from "./tolerance-module.mjs";
 import { inspectionModule, loadSamples, newSampleRoute } from "./inspection-module.mjs";
-import { clearFiles, fileUsage, listFiles, putFile } from "./files.mjs";
+import { clearFiles, fileUsage, fromBase64, listFiles, putFile, toBase64 } from "./files.mjs";
 import { formatDate, summarize } from "./sample-data.mjs";
 import { extractorModule } from "./extractor-module.mjs";
 
 const modules = [toleranceModule, inspectionModule, extractorModule];
 const store = createStore();
-const view = document.querySelector("#view");
+let view = document.querySelector("#view");
 const app = document.querySelector(".app");
 const icons = "./assets/icons.svg";
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform ?? navigator.userAgent);
@@ -100,20 +100,6 @@ systemDark?.addEventListener("change", () => applyTheme());
 
 /* ---------- Backup ---------- */
 
-async function toBase64(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = "";
-  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
-  return btoa(binary);
-}
-
-function fromBase64(text) {
-  const binary = atob(text);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-}
-
 async function exportBackup() {
   let files = [];
   try {
@@ -171,7 +157,7 @@ function moduleMeta(id, info) {
   if (id === "toleranz") return info.nominal ? `Zuletzt: ${info.nominal} mm` : "Kein Entwurf";
   if (id === "erstbemusterung") {
     if (!info.samples.length) return "Noch keine Bemusterung";
-    return `${info.open.length} offen${info.overdue ? ` · ${info.overdue} überfällig` : ""} · ${info.samples.length - info.open.length} abgeschlossen`;
+    return `${info.open.length} offen${info.overdue ? ` · ${info.overdue} überfällig` : ""} · ${info.samples.length - info.open.length} übergeben`;
   }
   if (id === "pdf-extractor") return info.blocks ? `${plural(info.blocks, "Block", "Blöcke")} im Entwurf` : "Leeres Blatt";
   return "";
@@ -228,11 +214,11 @@ function renderHome() {
     const title = [sample.meta.part, sample.meta.description].filter(Boolean).join(" · ") || "Neue Bemusterung";
     upcoming.append(el("a", { class: "sample-row", href: `#erstbemusterung/${sample.id}` },
       el("span", { class: "sample-row-main" },
-        el("span", { class: "sample-row-number" }, sample.number, el("span", { class: `badge ${result.status.tone}`, text: result.status.label })),
+        el("span", { class: "sample-row-number" }, sample.info.babtecNo ? `Babtec ${sample.info.babtecNo}` : sample.number, el("span", { class: `badge ${result.status.tone}`, text: result.status.label })),
         el("span", { class: "sample-row-title", text: title }),
         el("span", { class: "sample-row-meta", text: sample.info.supplier })),
       el("span", { class: "sample-row-side" },
-        el("span", { class: `sample-row-due${result.overdue ? " overdue" : ""}`, text: sample.info.dueDate ? `Fällig ${formatDate(sample.info.dueDate)}` : "Ohne Termin" }),
+        el("span", { class: `sample-row-due${result.overdue ? " overdue" : ""}`, text: sample.info.dueDate ? `Übergabe bis ${formatDate(sample.info.dueDate)}` : "Ohne Termin" }),
         el("span", { class: "progress" }, bar)),
       icon("chevron")));
   }
@@ -281,6 +267,10 @@ function renderRoute({ moveFocus = false, force = false } = {}) {
   disposeRoute?.();
   disposeRoute = undefined;
   currentRoute = routeKey;
+  // A fresh container drops event listeners that the previous view attached to it.
+  const fresh = view.cloneNode(false);
+  view.replaceWith(fresh);
+  view = fresh;
   view.dataset.route = route;
   const title = routeTitle(route, module);
   setCrumbs(route === "start" ? [{ label: "Übersicht" }] : [{ label: title }]);
@@ -341,8 +331,8 @@ function commands() {
     })),
     { group: "Erstbemusterung", label: "Neue Erstbemusterung", icon: "plus", hint: "Alt N", keywords: "anlegen neu bemusterung empb", run: () => { location.hash = newSampleRoute(store); } },
     ...loadSamples(store).slice(0, 40).map(sample => ({
-      group: "Erstbemusterung", label: `${sample.number} · ${[sample.meta.part, sample.meta.description].filter(Boolean).join(" ") || "Neue Bemusterung"}`,
-      icon: "stamp", keywords: `${sample.info.supplier} ${sample.meta.drawing} ${sample.info.orderNo}`, run: go(`#erstbemusterung/${sample.id}`),
+      group: "Erstbemusterung", label: `${sample.info.babtecNo || sample.number} · ${[sample.meta.part, sample.meta.description].filter(Boolean).join(" ") || "Neue Bemusterung"}`,
+      icon: "stamp", keywords: `${sample.number} ${sample.info.supplier} ${sample.meta.drawing} ${sample.info.engineer} babtec`, run: go(`#erstbemusterung/${sample.id}`),
     })),
     { group: "Navigation", label: "Daten & Datenschutz", icon: "shield", keywords: "privacy lokal löschen", run: go("#datenschutz") },
     { group: "Daten", label: "Sicherung exportieren", icon: "download", keywords: "backup json speichern download", run: exportBackup },
