@@ -1,5 +1,6 @@
-// Erstbemusterung als Vorgang zur Vorbereitung in QS-Check: Planung mit der Technik, Merkmale, Nachweise,
-// Messwerte und Übergabe an das CAQ-System (Babtec). Bewertung, Freigabe und Maßnahmen werden dort geführt.
+// Erstbemusterung als Prozess mit zwei Prüfpunkten (Auftrag vollständig? / Lieferung vollständig?),
+// Nachweisanforderung nach PPAP (AIAG) oder VDA Band 2 (PPF) und Freigabeentscheidung des Kunden.
+// Babtec bleibt das führende CAQ-System: Nachweise werden dort angelegt; QS-Check erstellt nur PDF und Excel.
 import { characteristicRows, featureName, featureType } from "./inspection-data.mjs";
 import { scale } from "./tolerance.mjs";
 
@@ -8,39 +9,65 @@ export const samplePrefix = "sample:";
 export const reasons = [
   ["new", "Neuteil"],
   ["product-change", "Änderung Produkt / Zeichnung"],
-  ["process-change", "Änderung Fertigungsprozess"],
-  ["tool", "Neues oder geändertes Werkzeug"],
-  ["relocation", "Standortverlagerung"],
-  ["supplier", "Lieferantenwechsel / Unterlieferant"],
-  ["pause", "Fertigungsunterbrechung"],
+  ["process-change", "Änderung Fertigungsprozess oder -verfahren"],
+  ["tool", "Neues, geändertes oder ersetztes Werkzeug"],
+  ["relocation", "Verlagerung der Fertigung"],
+  ["supplier", "Lieferantenwechsel / neuer Unterlieferant"],
+  ["material", "Änderung Werkstoff oder Rohmaterial"],
+  ["pause", "Fertigungsunterbrechung (> 12 Monate)"],
+  ["correction", "Korrektur nach Abweichung"],
   ["resample", "Nachbemusterung"],
   ["other", "Sonstiger Anlass"],
 ];
 
-export const levels = [
-  ["1", "Stufe 1 – Maße und Werkstoff"],
-  ["2", "Stufe 2 – mit Funktion, Optik und Materialdaten"],
-  ["3", "Stufe 3 – vollständig mit Prozessnachweisen"],
+export const procedures = {
+  vda: {
+    label: "VDA Band 2 (PPF)", short: "VDA 2", defaultLevel: "2", cover: "Deckblatt PPF-Bericht",
+    levels: [["1", "Stufe 1 – nur Deckblatt"], ["2", "Stufe 2 – Deckblatt, Muster und teilebezogene Nachweise"], ["3", "Stufe 3 – vollständige Vorlage"]],
+  },
+  ppap: {
+    label: "PPAP (AIAG)", short: "PPAP", defaultLevel: "3", cover: "Part Submission Warrant (PSW)",
+    levels: [["1", "Level 1 – nur PSW"], ["2", "Level 2 – PSW, Muster und ausgewählte Unterlagen"], ["3", "Level 3 – PSW, Muster und vollständige Unterlagen"],
+      ["4", "Level 4 – PSW und Unterlagen nach Kundenvorgabe"], ["5", "Level 5 – vollständige Unterlagen, Bewertung beim Lieferanten"]],
+  },
+};
+
+export const requirements = [["V", "vorlegen"], ["H", "hinterlegen"], ["-", "entfällt"]];
+
+/**
+ * Nachweiselemente. ppap: Anforderung je Level 1–5, vda: je Stufe 1–3 (V = vorlegen, H = beim Lieferanten hinterlegen, - = entfällt).
+ * Die Vorgaben orientieren sich an PPAP 4. Ausgabe und VDA Band 2; Kunden- und Hausvorgaben können sie je Vorgang überschreiben.
+ */
+export const evidenceCatalog = [
+  { key: "psw", label: "Deckblatt / Vorlagebestätigung", hint: "PSW bzw. Deckblatt PPF-Bericht", ppapNo: 18, ppap: "VVVVH", vda: "VVV", owner: "Lieferant" },
+  { key: "samples", label: "Muster / Prüflinge", hint: "Anzahl laut Auftrag, gekennzeichnet", ppapNo: 14, ppap: "HVVVH", vda: "HVV", owner: "Lieferant" },
+  { key: "dimensions", label: "Maßprüfung / Erstmusterprüfbericht", hint: "Alle Merkmale der gestempelten Zeichnung", ppapNo: 9, ppap: "HVVVH", vda: "HVV", owner: "Lieferant" },
+  { key: "material", label: "Werkstoffprüfung / Werkstoffzeugnis", hint: "z. B. Abnahmeprüfzeugnis 3.1 nach EN 10204", ppapNo: 10, ppap: "HVVVH", vda: "HVV", owner: "Lieferant" },
+  { key: "performance", label: "Funktions- und Zuverlässigkeitsprüfung", hint: "Funktions-, Lebensdauer-, Umweltprüfungen", ppapNo: 10, ppap: "HVVVH", vda: "HVV", owner: "Lieferant" },
+  { key: "appearance", label: "Aussehen, Haptik, Oberfläche", hint: "Appearance Approval Report, Grenzmuster", ppapNo: 13, ppap: "VVVVH", vda: "HVV", owner: "Lieferant" },
+  { key: "imds", label: "Materialdaten (IMDS), REACH, RoHS", hint: "IMDS-ID, Konformitätserklärung", ppapNo: null, ppap: "HHHHH", vda: "HVV", owner: "Lieferant" },
+  { key: "marking", label: "Kennzeichnung und Rückverfolgbarkeit", hint: "Teilekennzeichnung, Etikett, Charge", ppapNo: null, ppap: "-----", vda: "HVV", owner: "Lieferant" },
+  { key: "drawing", label: "Zeichnung / technische Spezifikation", hint: "Gültiger Index mit Merkmalsnummern", ppapNo: 1, ppap: "HVVVH", vda: "HVV", owner: "Technik" },
+  { key: "changes", label: "Technische Änderungsdokumente", hint: "Änderungsmitteilung, Abweichgenehmigung", ppapNo: 2, ppap: "HVVVH", vda: "HHV", owner: "Technik" },
+  { key: "customerApproval", label: "Technische Freigabe des Kunden", hint: "Falls vom Kunden gefordert", ppapNo: 3, ppap: "HHVVH", vda: "---", owner: "Technik" },
+  { key: "dfmea", label: "Design-FMEA", hint: "Bei Entwicklungsverantwortung des Lieferanten", ppapNo: 4, ppap: "HHVVH", vda: "HHV", owner: "Lieferant" },
+  { key: "flow", label: "Prozessablaufdiagramm", hint: "", ppapNo: 5, ppap: "HHVVH", vda: "HHV", owner: "Lieferant" },
+  { key: "pfmea", label: "Prozess-FMEA", hint: "", ppapNo: 6, ppap: "HHVVH", vda: "HHV", owner: "Lieferant" },
+  { key: "controlplan", label: "Produktionslenkungsplan", hint: "Control Plan für die Serie", ppapNo: 7, ppap: "HHVVH", vda: "HHV", owner: "Lieferant" },
+  { key: "msa", label: "Prüfmittelfähigkeit (MSA)", hint: "Für die eingesetzten Prüfmittel", ppapNo: 8, ppap: "HHVVH", vda: "HHV", owner: "Lieferant" },
+  { key: "capability", label: "Prozessfähigkeitsuntersuchung", hint: "Cpk/Ppk der besonderen Merkmale", ppapNo: 11, ppap: "HHVVH", vda: "HHV", owner: "Lieferant" },
+  { key: "lab", label: "Nachweis qualifiziertes Labor", hint: "Akkreditierung bzw. Laborumfang", ppapNo: 12, ppap: "HVVVH", vda: "HHV", owner: "Lieferant" },
+  { key: "master", label: "Referenz- / Rückstellmuster", hint: "Lagerort im Hinweis notieren", ppapNo: 15, ppap: "HHHVH", vda: "HHH", owner: "Lieferant" },
+  { key: "gauges", label: "Prüfmittel und Lehren", hint: "Teilespezifische Prüfmittel", ppapNo: 16, ppap: "HHHVH", vda: "HHV", owner: "Lieferant" },
+  { key: "csr", label: "Kundenspezifische Anforderungen", hint: "Erfüllungsnachweis", ppapNo: 17, ppap: "HHVVH", vda: "HHV", owner: "Lieferant" },
+  { key: "packaging", label: "Verpackung und Ladungsträger", hint: "Verpackungsvorschrift", ppapNo: null, ppap: "-----", vda: "HHV", owner: "Lieferant" },
+  { key: "capacity", label: "Kapazitätsnachweis / Run@Rate", hint: "Produktionsprozess unter Serienbedingungen", ppapNo: null, ppap: "-----", vda: "HHV", owner: "Lieferant" },
+  { key: "selfAssessment", label: "Selbstbeurteilung des Lieferanten", hint: "Bewertung der eigenen Vorlage", ppapNo: null, ppap: "-----", vda: "HHV", owner: "Lieferant" },
 ];
 
-export const checkItems = [
-  { key: "dimensions", owner: "QS", label: "Maßprüfung / Messprotokoll", hint: "Ergebnis aus den Messwerten der Merkmalliste.", levels: [1, 2, 3], auto: true },
-  { key: "material", owner: "Lieferant", label: "Werkstoffprüfung / Werkstoffzeugnis", hint: "z. B. Abnahmeprüfzeugnis 3.1 nach EN 10204.", levels: [1, 2, 3] },
-  { key: "function", owner: "Technik", label: "Funktionsprüfung", hint: "Einbau-, Montage- oder Funktionsversuch.", levels: [2, 3] },
-  { key: "appearance", owner: "QS", label: "Optik, Haptik und Oberfläche", hint: "Grenzmuster, Farbe, Gratfreiheit, Beschädigungen.", levels: [2, 3] },
-  { key: "marking", owner: "QS", label: "Kennzeichnung und Rückverfolgbarkeit", hint: "Teilekennzeichnung, Etikett, Charge.", levels: [2, 3] },
-  { key: "compliance", owner: "Lieferant", label: "Materialdaten (IMDS, REACH, RoHS)", hint: "Datenblatt, Konformitätserklärung.", levels: [2, 3] },
-  { key: "packaging", owner: "Logistik", label: "Verpackung und Ladungsträger", hint: "Verpackungsvorschrift eingehalten.", levels: [3] },
-  { key: "capability", owner: "Lieferant", label: "Prozessfähigkeitsnachweis", hint: "Cpk / Ppk der besonderen Merkmale.", levels: [3] },
-  { key: "msa", owner: "QS", label: "Prüfmittelfähigkeit", hint: "Messsystemanalyse für die eingesetzten Prüfmittel.", levels: [3] },
-  { key: "fmea", owner: "Technik", label: "Prozess-FMEA", hint: "Aktueller Stand liegt vor.", levels: [3] },
-  { key: "controlplan", owner: "Lieferant", label: "Produktionslenkungsplan", hint: "Prüfplan der Serie liegt vor.", levels: [3] },
-  { key: "retain", owner: "QS", label: "Rückstellmuster eingelagert", hint: "Lagerort im Hinweis notieren.", levels: [3] },
-];
-
-export const checkStates = [["open", "Offen"], ["ok", "i.O."], ["nok", "n.i.O."], ["na", "Entfällt"]];
-
-export const owners = ["QS", "Technik", "Lieferant", "Labor", "Einkauf", "Logistik"];
+export const receivedStates = [["", "offen"], ["yes", "eingegangen"], ["no", "fehlt"]];
+export const resultStates = [["", "nicht bewertet"], ["ok", "i.O."], ["nok", "n.i.O."]];
+export const owners = ["Lieferant", "Technik", "QS", "Labor", "Einkauf", "Logistik"];
 
 export const specials = [
   ["", "Kein besonderes Merkmal"],
@@ -48,11 +75,29 @@ export const specials = [
   ["CC", "Sicherheits- / Zulassungsmerkmal (CC)"],
 ];
 
-export const statuses = {
-  planning: { label: "In Planung", tone: "muted" },
-  preparation: { label: "In Vorbereitung", tone: "info" },
-  ready: { label: "Bereit für Babtec", tone: "accent" },
-  handed: { label: "An Babtec übergeben", tone: "ok" },
+export const lanes = {
+  Kunde: { tone: "warn" },
+  Technik: { tone: "violet" },
+  QS: { tone: "accent" },
+  Lieferant: { tone: "teal" },
+};
+
+/** Schritte des Ablaufs, wie im Prozessbild: zwei Prüfpunkte fangen Lücken ab, bevor sie die Vorlage aufhalten. */
+export const stages = [
+  { key: "request", lane: "Technik", title: "Details klären", sub: "Auftrag ausfüllen" },
+  { key: "gate1", lane: "QS", title: "Prüfpunkt 1", sub: "Auftrag vollständig?", gate: true },
+  { key: "order", lane: "Technik", title: "Muster bestellen", sub: "mit Nachweisliste" },
+  { key: "delivery", lane: "Lieferant", title: "Muster liefern", sub: "mit allen Nachweisen" },
+  { key: "gate2", lane: "QS", title: "Prüfpunkt 2", sub: "Lieferung vollständig?", gate: true },
+  { key: "inspection", lane: "QS", title: "Prüfen, vorlegen", sub: "Rückmeldetermin nennen" },
+  { key: "decision", lane: "Kunde", title: "Entscheiden", sub: "über die Freigabe" },
+  { key: "release", lane: "QS", title: "Serie freigeben", sub: "Prüfplan anlegen" },
+];
+
+export const decisions = {
+  approved: { label: "Freigabe erteilt", tone: "ok" },
+  conditional: { label: "Freigabe mit Auflagen erteilt", tone: "warn" },
+  rejected: { label: "Freigabe nicht erteilt", tone: "danger" },
 };
 
 export function newId() {
@@ -76,28 +121,61 @@ export function nextSampleNumber(samples, now = new Date()) {
 
 export function createSample(samples = [], overrides = {}, now = new Date()) {
   const stamp = now.toISOString();
-  return normalizeSample({
-    id: newId(),
-    number: nextSampleNumber(samples, now),
-    createdAt: stamp,
-    updatedAt: stamp,
-    ...overrides,
-  });
+  return normalizeSample({ id: newId(), number: nextSampleNumber(samples, now), createdAt: stamp, updatedAt: stamp, ...overrides });
+}
+
+// Prüfumfang der Vorversionen → Nachweiselemente
+const formerChecks = {
+  dimensions: "dimensions", material: "material", function: "performance", appearance: "appearance", marking: "marking",
+  compliance: "imds", packaging: "packaging", capability: "capability", msa: "msa", fmea: "pfmea", controlplan: "controlplan", retain: "master",
+};
+
+function emptyFlow() {
+  return {
+    requested: "", gate1: { date: "", by: "", note: "" }, order: { date: "", number: "", note: "" },
+    delivery: { date: "", note: "", quantity: "" }, gate2: { date: "", by: "", note: "" }, submissions: [],
+    release: { date: "", by: "", planInBabtec: false }, events: [],
+  };
 }
 
 export function normalizeSample(raw) {
   const sample = { ...raw };
   sample.meta = { part: "", description: "", drawing: "", revision: "", ...raw.meta };
   sample.info = {
-    reason: "new", level: "2", quantity: "5", babtecNo: "", supplier: "", material: "", inspector: "", engineer: "",
-    receivedDate: "", dueDate: "", notes: "", ...raw.info,
+    reason: "new", standard: "vda", level: "", quantity: "5", babtecNo: "", supplier: "", customer: "", material: "",
+    inspector: "", engineer: "", sampleDue: raw.info?.receivedDate ?? "", dueDate: "", notes: "", ...raw.info,
   };
+  if (!procedures[sample.info.standard]) sample.info.standard = "vda";
+  const procedure = procedures[sample.info.standard];
+  if (!procedure.levels.some(([key]) => key === sample.info.level)) sample.info.level = procedure.defaultLevel;
   sample.features = Array.isArray(raw.features) ? raw.features : [];
-  sample.checks = raw.checks && typeof raw.checks === "object" ? raw.checks : {};
   sample.findings = Array.isArray(raw.findings) ? raw.findings : [];
-  // Former versions closed a sample with a release decision; that now lives in Babtec and counts as handed over.
-  const legacy = raw.decision?.closedAt ? { closedAt: raw.decision.closedAt, by: raw.decision.approver ?? "", note: "" } : {};
-  sample.handover = { closedAt: "", by: "", note: "", ...legacy, ...raw.handover };
+  sample.evidence = raw.evidence && typeof raw.evidence === "object" ? { ...raw.evidence } : {};
+  if (!raw.evidence && raw.checks && typeof raw.checks === "object") {
+    for (const [former, entry] of Object.entries(raw.checks)) {
+      const key = formerChecks[former];
+      if (!key || !entry) continue;
+      sample.evidence[key] = {
+        ...(entry.status === "na" ? { req: "-" } : {}),
+        received: entry.status === "ok" || entry.status === "nok" ? "yes" : "",
+        result: entry.status === "ok" || entry.status === "nok" ? entry.status : "",
+        owner: entry.owner, due: entry.due ?? "", note: entry.note ?? "", files: entry.files ?? [],
+      };
+    }
+  }
+  const flow = raw.flow && typeof raw.flow === "object" ? raw.flow : {};
+  const base = emptyFlow();
+  sample.flow = {
+    ...base, ...flow,
+    gate1: { ...base.gate1, ...flow.gate1 }, order: { ...base.order, ...flow.order }, delivery: { ...base.delivery, ...flow.delivery },
+    gate2: { ...base.gate2, ...flow.gate2 }, release: { ...base.release, ...flow.release },
+    submissions: Array.isArray(flow.submissions) ? flow.submissions : [], events: Array.isArray(flow.events) ? flow.events : [],
+  };
+  // Abgeschlossene Vorgänge früherer Versionen (Freigabe bzw. Übergabe an Babtec) gelten als freigegeben.
+  const closed = raw.handover?.closedAt || raw.decision?.closedAt;
+  if (!raw.flow && closed) sample.flow.release = { date: closed, by: raw.handover?.by || raw.decision?.approver || "", planInBabtec: false };
+  delete sample.checks;
+  delete sample.handover;
   delete sample.decision;
   sample.page = Number.isInteger(raw.page) && raw.page > 0 ? raw.page : 1;
   return sample;
@@ -125,9 +203,7 @@ export function featureStatistics(row) {
   if (row.attributive || !values.length) return { n: values.length };
   const n = values.length;
   const mean = values.reduce((sum, value) => sum + value, 0) / n;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const result = { n, mean, min, max };
+  const result = { n, mean, min: Math.min(...values), max: Math.max(...values) };
   if (n >= 2) {
     const s = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (n - 1));
     result.s = s;
@@ -152,92 +228,136 @@ export function featureResult(row, quantity) {
   return { result: "open", counts, measured };
 }
 
-export function checkRequired(item, sample) {
-  return item.levels.includes(Number(sample.info.level));
+/** Default requirement of an element for the chosen procedure and level. */
+export function defaultRequirement(item, info) {
+  const pattern = info.standard === "ppap" ? item.ppap : item.vda;
+  return pattern[Number(info.level) - 1] ?? "-";
 }
 
-export function checkStatus(item, sample, dimensionResult) {
-  if (item.auto) return dimensionResult;
-  const stored = sample.checks[item.key]?.status;
-  if (checkStates.some(([key]) => key === stored)) return stored;
-  return checkRequired(item, sample) ? "open" : "na";
+export function evidenceList(sample, now = new Date()) {
+  const date = today(now);
+  return evidenceCatalog.map(item => {
+    const entry = sample.evidence[item.key] ?? {};
+    const preset = defaultRequirement(item, sample.info);
+    const req = requirements.some(([key]) => key === entry.req) ? entry.req : preset;
+    const received = entry.received ?? "";
+    return {
+      ...item, req, preset, changed: req !== preset, owner: entry.owner || item.owner, due: entry.due ?? "", received,
+      result: entry.result ?? "", babtec: Boolean(entry.babtec), note: entry.note ?? "", files: entry.files ?? [],
+      late: req === "V" && received !== "yes" && Boolean(entry.due) && entry.due < date,
+    };
+  });
+}
+
+function check(ok, text, tab) {
+  return { ok: Boolean(ok), text, tab };
+}
+
+/** Prüfpunkt 1: Ist der Auftrag der Technik vollständig? */
+export function gate1Checks(sample, summary) {
+  const invalid = summary.features.filter(item => item.row.error && !item.row.attributive).length;
+  const noGauge = summary.specialFeatures.filter(item => !item.row.gauge?.trim()).length;
+  return [
+    check(sample.meta.part.trim() && sample.meta.description.trim(), "Teilenummer und Bezeichnung", "auftrag"),
+    check(sample.meta.drawing.trim() && sample.meta.revision.trim(), "Zeichnungsnummer und Index", "auftrag"),
+    check(sample.drawing?.hash, "Zeichnung als PDF hinterlegt", "zeichnung"),
+    check(summary.features.length, `Merkmale auf der Zeichnung gestempelt (${summary.features.length})`, "zeichnung"),
+    check(summary.features.length && !invalid, invalid ? `${invalid} Merkmal(e) ohne gültige Toleranz` : "Alle Merkmale mit gültiger Toleranz", "zeichnung"),
+    check(!noGauge, noGauge ? `${noGauge} besondere(s) Merkmal(e) ohne Prüfmittel` : "Besondere Merkmale mit Prüfmittel", "zeichnung"),
+    check(sample.info.supplier.trim(), "Lieferant angegeben", "auftrag"),
+    check(sample.info.customer.trim(), "Kunde / Freigabestelle angegeben", "auftrag"),
+    check(summary.required.length, `Nachweisanforderung festgelegt (${summary.required.length} vorzulegen)`, "nachweise"),
+    check(sample.info.sampleDue, "Liefertermin der Muster", "auftrag"),
+    check(!summary.openFindings.length, summary.openFindings.length ? `${summary.openFindings.length} Klärungspunkt(e) offen` : "Klärungspunkte erledigt", "auftrag"),
+  ];
+}
+
+/** Prüfpunkt 2: Ist die Lieferung vollständig? */
+export function gate2Checks(sample, summary) {
+  const delivered = Number.parseInt(sample.flow.delivery.quantity, 10) || 0;
+  return [
+    check(delivered >= summary.quantity, `Muster geliefert (${delivered} von ${summary.quantity})`, "ablauf"),
+    ...summary.required.filter(item => item.key !== "samples").map(item => check(item.received === "yes", item.label, "nachweise")),
+  ];
+}
+
+/** Vor der Vorlage beim Kunden: geprüft, bewertet, in Babtec angelegt. */
+export function inspectionChecks(sample, summary) {
+  const open = summary.features.filter(item => item.result === "open").length;
+  const unrated = summary.required.filter(item => item.received === "yes" && !item.result).length;
+  const notInBabtec = summary.required.filter(item => item.received === "yes" && !item.babtec).length;
+  return [
+    check(summary.features.length && !open, open ? `${open} Merkmal(e) nicht vollständig gemessen` : "Alle Merkmale gemessen", "messwerte"),
+    check(!unrated, unrated ? `${unrated} Nachweis(e) noch nicht bewertet` : "Alle vorgelegten Nachweise bewertet", "nachweise"),
+    check(!notInBabtec, notInBabtec ? `${notInBabtec} Nachweis(e) noch nicht in Babtec angelegt` : "Nachweise in Babtec angelegt", "nachweise"),
+  ];
+}
+
+function stageOf(sample) {
+  const flow = sample.flow;
+  const last = flow.submissions.at(-1);
+  if (flow.release.date) return "done";
+  if (last && (last.decision === "approved" || last.decision === "conditional")) return "release";
+  if (last && !last.decision) return "decision";
+  if (flow.gate2.date) return "inspection";
+  if (flow.delivery.date) return "gate2";
+  if (flow.order.date) return "delivery";
+  if (flow.gate1.date) return "order";
+  if (flow.requested) return "gate1";
+  return "request";
 }
 
 export function summarize(sample, now = new Date()) {
+  const date = today(now);
   const quantity = targetQuantity(sample);
   const rows = characteristicRows(sample.features);
   const features = rows.map(row => ({ row, ...featureResult(row, quantity), stats: featureStatistics(row) }));
   const failed = features.filter(item => item.result === "fail");
   const passed = features.filter(item => item.result === "pass");
   const specialFeatures = features.filter(item => item.row.special);
-  const dimensionResult = !features.length ? "open" : failed.length ? "nok" : passed.length === features.length ? "ok" : "open";
-  const date = today(now);
-  const checks = checkItems.map(item => {
-    const entry = sample.checks[item.key] ?? {};
-    const status = checkStatus(item, sample, dimensionResult);
-    return {
-      ...item, required: checkRequired(item, sample), status, note: entry.note ?? "", files: entry.files ?? [],
-      owner: entry.owner ?? item.owner, due: entry.due ?? "", late: status === "open" && Boolean(entry.due) && entry.due < date,
-    };
-  });
-  const relevant = checks.filter(item => item.status !== "na");
-  const openChecks = relevant.filter(item => item.status === "open");
-  const failedChecks = relevant.filter(item => item.status === "nok");
+  const evidence = evidenceList(sample, now);
+  const required = evidence.filter(item => item.req === "V");
+  const missing = required.filter(item => item.received !== "yes");
+  const failedEvidence = evidence.filter(item => item.result === "nok");
   const openFindings = sample.findings.filter(item => item.status !== "done");
-  const measured = passed.length + failed.length;
-  const total = features.length + relevant.length + sample.findings.length;
-  const done = measured + relevant.length - openChecks.length + sample.findings.length - openFindings.length;
-  const ready = features.length > 0 && measured === features.length && !openChecks.length && !openFindings.length;
-  const closed = Boolean(sample.handover?.closedAt);
-  const overdue = !closed && Boolean(sample.info.dueDate) && sample.info.dueDate < date;
-  const started = sample.features.length > 0 || Object.values(sample.checks).some(entry => entry?.status && entry.status !== "open");
-  const key = closed ? "handed" : ready ? "ready" : started ? "preparation" : "planning";
-  return {
-    quantity, rows, features, failed, passed, specialFeatures, checks, openChecks, failedChecks, openFindings, ready, closed, overdue,
-    status: { key, ...statuses[key] }, progress: closed ? 100 : total ? Math.round(done / total * 100) : 0,
+  const stageKey = stageOf(sample);
+  const stageIndex = stageKey === "done" ? stages.length : stages.findIndex(item => item.key === stageKey);
+  const stage = stages[stageIndex] ?? { key: "done", lane: "QS", title: "Serie freigegeben", sub: "" };
+  const last = sample.flow.submissions.at(-1);
+  const closed = stageKey === "done";
+  let overdue = "";
+  if (!closed) {
+    if (stageKey === "delivery" && sample.info.sampleDue && sample.info.sampleDue < date) overdue = "Muster überfällig";
+    else if (stageKey === "decision" && last?.responseDue && last.responseDue < date) overdue = "Rückmeldung überfällig";
+    else if (sample.info.dueDate && sample.info.dueDate < date) overdue = "Freigabetermin überschritten";
+  }
+  let status;
+  if (closed) status = { key: "done", label: "Serie freigegeben", tone: "ok" };
+  else if (stageKey === "inspection" && last?.decision === "rejected") status = { key: stageKey, label: "Nicht erteilt – erneut vorlegen", tone: "danger" };
+  else status = { key: stageKey, label: `${stage.title} · ${stage.lane}`, tone: lanes[stage.lane].tone };
+  const summary = {
+    quantity, rows, features, failed, passed, specialFeatures, evidence, required, missing, failedEvidence, openFindings,
+    stage: { ...stage, key: stageKey }, stageIndex, lastSubmission: last, closed, overdue: Boolean(overdue), overdueText: overdue, status,
+    progress: Math.round(stageIndex / stages.length * 100),
   };
-}
-
-/**
- * What is still missing before the documents go to Babtec, in reading order.
- * kind "todo" blocks the handover suggestion, kind "info" is a note for the inspector.
- */
-export function readiness(sample, summary) {
-  const issues = [];
-  const todo = (tab, text) => issues.push({ tab, text, kind: "todo" });
-  if (!sample.meta.part.trim()) todo("planung", "Teilenummer fehlt.");
-  if (!sample.info.babtecNo?.trim()) todo("uebergabe", "Babtec-Vorgangsnummer fehlt (für Dateinamen und Zuordnung).");
-  if (!sample.drawing?.hash) todo("zeichnung", "Keine Zeichnung hinterlegt.");
-  if (!summary.features.length) todo("zeichnung", "Noch keine Merkmale gestempelt.");
-  const invalid = summary.features.filter(item => item.row.error && !item.row.attributive);
-  if (invalid.length) todo("zeichnung", `${invalid.length} Merkmal(e) ohne gültige Toleranz.`);
-  const noGauge = summary.specialFeatures.filter(item => !item.row.gauge?.trim());
-  if (noGauge.length) todo("zeichnung", `${noGauge.length} besondere(s) Merkmal(e) ohne Prüfmittel.`);
-  const open = summary.features.filter(item => item.result === "open");
-  if (open.length) todo("messwerte", `${open.length} Merkmal(e) nicht vollständig gemessen (Soll: ${summary.quantity} Prüflinge).`);
-  if (summary.openChecks.length) todo("nachweise", `${summary.openChecks.length} Nachweis(e) noch offen.`);
-  if (summary.openFindings.length) todo("abstimmung", `${summary.openFindings.length} Klärungspunkt(e) mit der Technik offen.`);
-  if (summary.failed.length) issues.push({ tab: "messwerte", kind: "info", text: `${summary.failed.length} Merkmal(e) n.i.O. – Bewertung und Freigabe erfolgen in Babtec.` });
-  const failedEvidence = summary.failedChecks.filter(item => !item.auto);
-  if (failedEvidence.length) issues.push({ tab: "nachweise", kind: "info", text: `${failedEvidence.length} Nachweis(e) n.i.O. – Bewertung in Babtec.` });
-  return issues;
+  return summary;
 }
 
 export function newFinding(overrides = {}) {
-  return { id: newId(), title: "", feature: null, check: "", description: "", action: "", owner: "Technik", due: "", status: "open", ...overrides };
+  return { id: newId(), title: "", feature: null, description: "", action: "", owner: "Technik", due: "", status: "open", ...overrides };
 }
 
 export function featureFindingTitle(row) {
   return `Merkmal ${row.number}: ${featureName(row)} ${row.attributive ? "" : row.dimension ?? ""}`.trim();
 }
 
-/** Copy for a follow-up sampling: master data and characteristics without results. */
+/** Copy for a follow-up sampling: order data, characteristics and requirements without results. */
 export function resampleFrom(sample, samples, now = new Date()) {
   return createSample(samples, {
     meta: { ...sample.meta },
-    info: { ...sample.info, reason: "resample", babtecNo: "", receivedDate: "", dueDate: "", notes: "" },
+    info: { ...sample.info, reason: "resample", babtecNo: "", sampleDue: "", dueDate: "", notes: "" },
     features: sample.features.map(feature => ({ ...feature, readings: "" })),
-    checks: Object.fromEntries(Object.entries(sample.checks).map(([key, entry]) => [key, { owner: entry.owner, note: "", files: [] }])),
+    evidence: Object.fromEntries(Object.entries(sample.evidence).map(([key, entry]) => [key, { req: entry.req, owner: entry.owner }])),
     drawing: sample.drawing ? { ...sample.drawing } : undefined,
     previous: sample.id,
     previousNumber: sample.number,
@@ -263,27 +383,113 @@ export function fileBase(sample) {
   return [sample.info.babtecNo?.trim() || sample.number, sample.meta.part?.trim()].filter(Boolean).join("_");
 }
 
-/** Plain-text table of contents for the Babtec upload package. entries: [{ path, use }] */
-export function handoverIndex(sample, summary, entries, now = new Date()) {
-  const line = (label, value) => `${label.padEnd(22)}${value || "–"}`;
-  return [
-    "Erstbemusterung – Unterlagen für Babtec",
-    "=======================================",
-    "",
-    line("Babtec-Vorgang", sample.info.babtecNo),
-    line("Interne Nummer", sample.number),
-    line("Teil", [sample.meta.part, sample.meta.description].filter(Boolean).join(" – ")),
-    line("Zeichnung / Index", [sample.meta.drawing, sample.meta.revision].filter(Boolean).join(" / ")),
-    line("Lieferant", sample.info.supplier),
-    line("QS / Technik", [sample.info.inspector, sample.info.engineer].filter(Boolean).join(" / ")),
-    line("Merkmale", `${summary.features.length} (i.O. ${summary.passed.length}, n.i.O. ${summary.failed.length}, offen ${summary.features.length - summary.passed.length - summary.failed.length})`),
-    line("Erstellt", `${formatDate(today(now))} mit QS-Check`),
-    "",
-    "Dateien",
-    "-------",
-    ...entries.map(entry => `${entry.path}\n    ${entry.use}`),
-    "",
-    "Bewertung, Freigabe und Maßnahmen werden in Babtec geführt.",
-    "",
-  ].join("\n");
+export function procedureLabel(info) {
+  const procedure = procedures[info.standard] ?? procedures.vda;
+  return `${procedure.short} · ${procedure.levels.find(([key]) => key === info.level)?.[1] ?? ""}`;
+}
+
+function log(sample, stage, text, by = "", now = new Date()) {
+  sample.flow.events.push({ at: now.toISOString(), stage, text, by });
+}
+
+/**
+ * Führt einen Schritt im Ablauf aus und protokolliert ihn. Wirft einen Fehler, wenn die Aktion im aktuellen Schritt nicht passt.
+ * payload: Felder der jeweiligen Aktion (Datum, Name, Bemerkung …).
+ */
+export function advance(sample, action, payload = {}, now = new Date()) {
+  const flow = sample.flow;
+  const stage = summarize(sample, now).stage.key;
+  const date = payload.date || today(now);
+  const by = payload.by ?? "";
+  const note = payload.note?.trim() ?? "";
+  const expect = key => {
+    if (stage !== key) throw new Error("Dieser Schritt ist im aktuellen Stand nicht möglich.");
+  };
+  switch (action) {
+    case "request":
+      expect("request");
+      flow.requested = date;
+      log(sample, "request", "Auftrag zur Prüfung an QS übergeben.", by, now);
+      break;
+    case "gate1-pass":
+      expect("gate1");
+      flow.gate1 = { date, by, note };
+      log(sample, "gate1", `Prüfpunkt 1: Auftrag vollständig.${note ? ` ${note}` : ""}`, by, now);
+      break;
+    case "gate1-fail":
+      expect("gate1");
+      if (!note) throw new Error("Bitte angeben, was im Auftrag fehlt.");
+      flow.requested = "";
+      log(sample, "gate1", `Prüfpunkt 1: Auftrag unvollständig, zurück an Technik. ${note}`, by, now);
+      break;
+    case "order":
+      expect("order");
+      flow.order = { date, number: payload.number?.trim() ?? "", note };
+      log(sample, "order", `Muster bestellt${flow.order.number ? ` (${flow.order.number})` : ""}.`, by, now);
+      break;
+    case "delivery":
+      expect("delivery");
+      flow.delivery = { date, quantity: String(payload.quantity ?? ""), note };
+      log(sample, "delivery", `Muster eingegangen (${flow.delivery.quantity || 0} Stück).${note ? ` ${note}` : ""}`, by, now);
+      break;
+    case "gate2-pass":
+      expect("gate2");
+      flow.gate2 = { date, by, note };
+      log(sample, "gate2", `Prüfpunkt 2: Lieferung vollständig.${note ? ` ${note}` : ""}`, by, now);
+      break;
+    case "gate2-fail":
+      expect("gate2");
+      if (!note) throw new Error("Bitte angeben, was nachgefordert wird.");
+      flow.delivery = { ...flow.delivery, date: "" };
+      if (payload.due) sample.info.sampleDue = payload.due;
+      log(sample, "gate2", `Prüfpunkt 2: Lieferung unvollständig, Nachforderung an Lieferant${payload.due ? ` bis ${formatDate(payload.due)}` : ""}. ${note}`, by, now);
+      break;
+    case "submit":
+      expect("inspection");
+      if (!payload.responseDue) throw new Error("Bitte einen Rückmeldetermin nennen.");
+      flow.submissions.push({ date, to: payload.to?.trim() ?? "", responseDue: payload.responseDue, by, note, decision: "", decisionDate: "", decidedBy: "", conditions: "" });
+      log(sample, "inspection", `Zur Freigabe vorgelegt${payload.to ? ` bei ${payload.to}` : ""}, Rückmeldung bis ${formatDate(payload.responseDue)}.`, by, now);
+      break;
+    case "decide": {
+      expect("decision");
+      if (!decisions[payload.result]) throw new Error("Bitte die Entscheidung auswählen.");
+      if (payload.result !== "approved" && !note) throw new Error("Bitte Auflagen bzw. Begründung angeben.");
+      const last = flow.submissions.at(-1);
+      Object.assign(last, { decision: payload.result, decisionDate: date, decidedBy: by, conditions: note });
+      log(sample, "decision", `${decisions[payload.result].label}${by ? ` (${by})` : ""}.${note ? ` ${note}` : ""}`, by, now);
+      break;
+    }
+    case "release":
+      expect("release");
+      flow.release = { date, by, planInBabtec: Boolean(payload.planInBabtec) };
+      log(sample, "release", "Serie freigegeben.", by, now);
+      break;
+    case "back":
+      stepBack(sample, stage);
+      log(sample, stage === "done" ? "release" : stage, "Schritt zurückgenommen.", by, now);
+      break;
+    default:
+      throw new Error(`Unbekannte Aktion: ${action}`);
+  }
+  return sample;
+}
+
+function stepBack(sample, stage) {
+  const flow = sample.flow;
+  const last = flow.submissions.at(-1);
+  const undo = {
+    gate1: () => { flow.requested = ""; },
+    order: () => { flow.gate1 = { date: "", by: "", note: "" }; },
+    delivery: () => { flow.order = { ...flow.order, date: "" }; },
+    gate2: () => { flow.delivery = { ...flow.delivery, date: "" }; },
+    inspection: () => {
+      if (last?.decision === "rejected") Object.assign(last, { decision: "", decisionDate: "", decidedBy: "", conditions: "" });
+      else flow.gate2 = { date: "", by: "", note: "" };
+    },
+    decision: () => { flow.submissions.pop(); },
+    release: () => { Object.assign(last, { decision: "", decisionDate: "", decidedBy: "", conditions: "" }); },
+    done: () => { flow.release = { ...flow.release, date: "" }; },
+  }[stage];
+  if (!undo) throw new Error("Hier gibt es keinen vorherigen Schritt.");
+  undo();
 }

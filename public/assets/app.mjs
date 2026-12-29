@@ -1,6 +1,6 @@
 import { createBackup, createStore, parseBackup } from "./storage.mjs";
 import { toleranceModule } from "./tolerance-module.mjs";
-import { inspectionModule, loadSamples, newSampleRoute } from "./inspection-module.mjs";
+import { inspectionModule, loadSamples, newSampleRoute, nextDeadline } from "./inspection-module.mjs";
 import { clearFiles, fileUsage, fromBase64, listFiles, putFile, toBase64 } from "./files.mjs";
 import { formatDate, summarize } from "./sample-data.mjs";
 import { extractorModule } from "./extractor-module.mjs";
@@ -157,7 +157,7 @@ function moduleMeta(id, info) {
   if (id === "toleranz") return info.nominal ? `Zuletzt: ${info.nominal} mm` : "Kein Entwurf";
   if (id === "erstbemusterung") {
     if (!info.samples.length) return "Noch keine Bemusterung";
-    return `${info.open.length} offen${info.overdue ? ` · ${info.overdue} überfällig` : ""} · ${info.samples.length - info.open.length} übergeben`;
+    return `${info.open.length} offen${info.overdue ? ` · ${info.overdue} überfällig` : ""} · ${info.samples.length - info.open.length} freigegeben`;
   }
   if (id === "pdf-extractor") return info.blocks ? `${plural(info.blocks, "Block", "Blöcke")} im Entwurf` : "Leeres Blatt";
   return "";
@@ -216,9 +216,9 @@ function renderHome() {
       el("span", { class: "sample-row-main" },
         el("span", { class: "sample-row-number" }, sample.info.babtecNo ? `Babtec ${sample.info.babtecNo}` : sample.number, el("span", { class: `badge ${result.status.tone}`, text: result.status.label })),
         el("span", { class: "sample-row-title", text: title }),
-        el("span", { class: "sample-row-meta", text: sample.info.supplier })),
+        el("span", { class: "sample-row-meta", text: [sample.info.supplier, sample.info.customer ? `Kunde: ${sample.info.customer}` : ""].filter(Boolean).join(" · ") })),
       el("span", { class: "sample-row-side" },
-        el("span", { class: `sample-row-due${result.overdue ? " overdue" : ""}`, text: sample.info.dueDate ? `Übergabe bis ${formatDate(sample.info.dueDate)}` : "Ohne Termin" }),
+        el("span", { class: `sample-row-due${result.overdue ? " overdue" : ""}`, text: nextDeadline(sample, result) }),
         el("span", { class: "progress" }, bar)),
       icon("chevron")));
   }
@@ -332,7 +332,7 @@ function commands() {
     { group: "Erstbemusterung", label: "Neue Erstbemusterung", icon: "plus", hint: "Alt N", keywords: "anlegen neu bemusterung empb", run: () => { location.hash = newSampleRoute(store); } },
     ...loadSamples(store).slice(0, 40).map(sample => ({
       group: "Erstbemusterung", label: `${sample.info.babtecNo || sample.number} · ${[sample.meta.part, sample.meta.description].filter(Boolean).join(" ") || "Neue Bemusterung"}`,
-      icon: "stamp", keywords: `${sample.number} ${sample.info.supplier} ${sample.meta.drawing} ${sample.info.engineer} babtec`, run: go(`#erstbemusterung/${sample.id}`),
+      icon: "stamp", keywords: `${sample.number} ${sample.info.supplier} ${sample.info.customer} ${sample.meta.drawing} ${sample.info.engineer} babtec ppap vda`, run: go(`#erstbemusterung/${sample.id}`),
     })),
     { group: "Navigation", label: "Daten & Datenschutz", icon: "shield", keywords: "privacy lokal löschen", run: go("#datenschutz") },
     { group: "Daten", label: "Sicherung exportieren", icon: "download", keywords: "backup json speichern download", run: exportBackup },

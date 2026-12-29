@@ -503,3 +503,94 @@ label.field > span { font-weight: 600; font-size: 12.5px; color: var(--text-2); 
   .hero-actions .btn { flex: 1 1 100%; justify-content: center; }
 }
 .decision-side .btn.full { white-space: normal; text-align: left; }
+
+/* Ablauf mit Prüfpunkten (Bahnen wie im Prozessbild) */
+.badge.violet { background: var(--violet-soft); color: var(--violet); }
+.badge.teal { background: var(--teal-soft); color: var(--teal); }
+.kpi.violet dd { color: var(--violet); }
+.kpi.teal dd { color: var(--teal); }
+.kpi.warn dd { color: var(--warn); }
+.kpi-row.compact { margin: 12px 0; }
+.kpi-row.compact .kpi { padding: 10px 12px; }
+.flow-board { padding: 18px; overflow: hidden; }
+.flow-lanes, .flow-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 14px; }
+.flow-lanes { padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); text-align: center; font-weight: 650; font-size: 13px; color: var(--text-2); }
+.flow-steps { list-style: none; margin: 0; padding: 0; row-gap: 8px; background:
+  linear-gradient(90deg, transparent calc(25% - 1px), var(--border) calc(25% - 1px), var(--border) 25%, transparent 25%, transparent calc(50% - 1px), var(--border) calc(50% - 1px), var(--border) 50%, transparent 50%, transparent calc(75% - 1px), var(--border) calc(75% - 1px), var(--border) 75%, transparent 75%); }
+.flow-step { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); font-size: 12.5px; color: var(--text-2); }
+.flow-step strong { color: var(--text); font-size: 13.5px; }
+.flow-step .lane-tag { display: none; }
+.flow-step.gate { border-width: 2px; }
+.flow-step.done { opacity: .78; }
+.flow-step.done strong::before { content: "✓ "; color: var(--ok); }
+.flow-step.current { border: 2px solid var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.flow-step.todo { border-style: dashed; color: var(--text-3); }
+.flow-meta { font-size: 11.5px; color: var(--text-3); min-height: 1em; }
+.flow-action { margin-top: 14px; }
+.flow-action-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.flow-action-head h2 { margin: 0; }
+.flow-action .form-grid { margin-top: 12px; }
+.doc-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.checklist { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.checklist li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13.5px; }
+.checklist li > span:nth-child(2) { flex: 1; }
+.checklist .check-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; font-weight: 700; flex: none; }
+.checklist li.ok .check-mark { background: var(--ok-soft); color: var(--ok); }
+.checklist li.missing { background: var(--warn-soft); }
+.checklist li.missing .check-mark { background: var(--warn); color: #fff; }
+.note.babtec { background: var(--teal-soft); color: var(--text); }
+.note.babtec .icon { color: var(--teal); }
+.note.danger { background: var(--danger-soft); color: var(--danger); }
+.btn.subtle { border-color: transparent; background: transparent; color: var(--text-2); }
+.check-field { display: flex; align-items: center; gap: 8px; align-self: end; min-height: 40px; }
+.check-field input { width: 18px; height: 18px; accent-color: var(--accent); }
+.event-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.event-list li { display: grid; grid-template-columns: 120px auto 1fr; gap: 10px; align-items: baseline; }
+.event-list time { color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* Nachweise */
+.evidence-list { display: grid; gap: 10px; }
+.evidence-card { padding: 14px 16px; border-left: 4px solid var(--border-strong); }
+.evidence-card.req-V { border-left-color: var(--accent); }
+.evidence-card.req-H { border-left-color: var(--violet); }
+.evidence-card.req-none { opacity: .7; }
+.evidence-card.received { border-left-color: var(--teal); }
+.evidence-card.ok { border-left-color: var(--ok); }
+.evidence-card.nok { border-left-color: var(--danger); }
+.evidence-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.evidence-head h3 { margin: 0; font-size: 14.5px; }
+.evidence-head .hint { margin: 2px 0 0; }
+.evidence-head .seg button { min-width: 34px; }
+.evidence-fields { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr auto; gap: 10px; margin-top: 10px; }
+.evidence-fields .field { margin: 0; }
+.evidence-fields .evidence-note { grid-column: 1 / -1; }
+.measure-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+
+/* Dokumente */
+.doc-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin-top: 14px; }
+.doc-group h2 { display: flex; align-items: center; gap: 8px; }
+.doc-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.doc-group li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.doc-group li > div { display: grid; gap: 2px; }
+.doc-group li .hint { margin: 0; }
+.doc-group li .btn { flex: none; }
+
+@media (max-width: 900px) {
+  .flow-lanes { display: none; }
+  .flow-steps { grid-template-columns: 1fr; background: none; }
+  .flow-step { grid-column: 1 !important; grid-row: auto !important; flex-direction: row; flex-wrap: wrap; text-align: left; justify-content: flex-start; gap: 4px 8px; }
+  .flow-step .lane-tag { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); }
+  .flow-step.lane-Technik .lane-tag { background: var(--violet-soft); color: var(--violet); }
+  .flow-step.lane-QS .lane-tag { background: var(--accent-soft); color: var(--accent-ink); }
+  .flow-step.lane-Lieferant .lane-tag { background: var(--teal-soft); color: var(--teal); }
+  .flow-step.lane-Kunde .lane-tag { background: var(--warn-soft); color: var(--warn); }
+  .flow-step .flow-meta { flex-basis: 100%; }
+  .evidence-fields { grid-template-columns: 1fr 1fr; }
+  .evidence-fields .check-field { grid-column: 1 / -1; }
+  .event-list li { grid-template-columns: 1fr; gap: 2px; }
+}
+@media (max-width: 560px) {
+  .evidence-head { flex-direction: column; }
+  .doc-group li { flex-direction: column; align-items: flex-start; }
+}
+.flow-meta:empty { display: none; }
