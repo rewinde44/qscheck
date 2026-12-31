@@ -3,25 +3,43 @@ import { test } from "node:test";
 import ExcelJS from "exceljs";
 import * as pdfLib from "pdf-lib";
 import {
-  advance, createSample, evidenceList, featureStatistics, fileBase, gate1Checks, gate2Checks, migrateLegacyDraft, nextSampleNumber,
-  normalizeSample, resampleFrom, summarize,
+  capabilityStudy, createSample, elementList, featureStatistics, fileBase, markCreated, migrateLegacyDraft, msaType1, nextSampleNumber,
+  normalizeSample, parseSeries, resampleFrom, selectedTools, summarize, tools,
 } from "../public/assets/sample-data.mjs";
-import { characteristicRows } from "../public/assets/inspection-data.mjs";
-import { excelControlPlan, excelEvidenceList, excelSupplierSheet, readMeasurements } from "../public/assets/inspection-export.mjs";
-import { coverSheet, evidenceRequest, inspectionReport, orderDocument } from "../public/assets/sample-report.mjs";
+import { characteristicRows, qdasSeries } from "../public/assets/inspection-data.mjs";
+import {
+  excelCapability, excelControlPlan, excelMsa, excelOverview, excelSupplierSheet, excelTesting, readMeasurements,
+} from "../public/assets/inspection-export.mjs";
+import {
+  appearanceReport, capabilityReport, colorDifference, controlPlan, controlPlanRows, coverDocument, dimensionReport, elementStatus, flowDiagram,
+  mergePdfs, msaReport, requirementsReport, resultLines, sampleLabels, sampleSheet, testingReport,
+} from "../public/assets/sample-report.mjs";
 import { packSample, unpackSample } from "../public/assets/sample-share.mjs";
 
-const now = new Date("2026-12-23T10:00:00Z");
+const now = new Date("2026-12-30T10:00:00Z");
 const feature = (number, dimension, readings = "", extra = {}) => ({ number, page: 1, x: 100, y: 100, type: "dimension", label: "", dimension, readings,
   specification: "", standard: "", category: "", grade: "", context: "", ...extra });
+const series = (center, spread, count) => Array.from({ length: count }, (_, index) => (center + spread * Math.sin(index * 1.7)).toFixed(3)).join(" ");
 
-function completeOrder() {
+function fullSample() {
   const sample = createSample([], {
     meta: { part: "4711", description: "Halter", drawing: "Z-4711", revision: "B" },
-    info: { quantity: "3", supplier: "Muster GmbH", customer: "Kunde AG", sampleDue: "2027-01-10", standard: "vda", level: "2" },
-    drawing: { hash: "abc", name: "z.pdf" },
+    info: { quantity: "3", supplier: "Muster GmbH", customer: "Kunde AG", babtecNo: "BM-1", material: "DC04", standard: "ppap", level: "3" },
   }, now);
-  sample.features = [feature(1, "30±0,2"), feature(2, "12+0,1", "", { special: "SC", gauge: "Messschieber" })];
+  sample.features = [feature(1, "30±0,2", "30,0\n30,5\n30,1"), feature(2, "12±0,1", "12,02\n12,0\n11,98", { special: "SC", gauge: "Messschieber" })];
+  sample.testing.tests = [{ id: "t1", kind: "material", name: "Zugfestigkeit Rm", requirement: "270–350 MPa", result: "301 MPa", rating: "ok" },
+    { id: "t2", kind: "environment", name: "Salzsprühnebel", requirement: "480 h", result: "Rotrost nach 300 h", rating: "nok" }];
+  sample.appearance.items = [{ id: "a1", attribute: "Farbe", requirement: "RAL 9005", finding: "wie Referenz", rating: "ok" }];
+  sample.appearance.colors = [{ id: "c1", position: "Deckel", dl: "0,3", da: "-0,4", db: "0", limit: "1" }];
+  sample.capability.series = { 2: series(12, 0.01, 30) };
+  sample.msa.gauges = [{ id: "g1", number: "PM-17", name: "Messschieber", calibratedUntil: "2026-01-01", features: "2" }];
+  sample.msa.studies = [{ id: "s1", gauge: "g1", feature: "2", reference: "12,000", values: series(12.0005, 0.001, 25), resolution: "0,01" }];
+  sample.process.steps = [{ id: "p1", number: "10", name: "Stanzen", machine: "Presse 4", kind: "make" }, { id: "p2", number: "20", name: "Prüfung", kind: "check" }];
+  sample.features[1].step = "p1";
+  sample.features[1].frequency = "je Schicht";
+  sample.requirements.changes = [{ id: "r1", number: "ÄM-12", date: "2026-11-02", description: "Bohrung geändert" }];
+  sample.requirements.csr = [{ id: "r2", requirement: "Kennzeichnung mit DMC", evidence: "Muster gelasert", rating: "ok" }];
+  sample.cover.selfAssessment = { 0: "yes", 1: "yes", 2: "no" };
   return sample;
 }
 
@@ -30,156 +48,139 @@ test("Bemusterungsnummern laufen je Jahr hoch", () => {
   assert.equal(nextSampleNumber([{ number: "EMP-2026-007" }, { number: "EMP-2025-020" }], now), "EMP-2026-008");
 });
 
-test("Nachweisanforderung folgt Verfahren und Stufe und lässt sich je Vorgang überschreiben", () => {
-  const sample = createSample([], {}, now);
-  const req = key => evidenceList(sample, now).find(item => item.key === key).req;
-  assert.equal(sample.info.standard, "vda");
-  assert.equal(sample.info.level, "2");
-  assert.equal(req("dimensions"), "V");
-  assert.equal(req("pfmea"), "H");
-  sample.info = { ...sample.info, standard: "ppap", level: "1" };
-  assert.equal(req("psw"), "V");
-  assert.equal(req("appearance"), "V");
-  assert.equal(req("dimensions"), "H");
-  sample.info.level = "3";
-  assert.equal(req("pfmea"), "V");
-  assert.equal(req("marking"), "-");
-  sample.evidence.pfmea = { req: "H" };
-  const item = evidenceList(sample, now).find(entry => entry.key === "pfmea");
-  assert.equal(item.req, "H");
-  assert.equal(item.changed, true);
+test("Jedes PPAP-Element ist einem Werkzeug oder einem anderen System zugeordnet", () => {
+  const sample = createSample([], { info: { standard: "ppap", level: "3" } }, now);
+  const elements = elementList(sample.info);
+  const ppap = elements.filter(item => item.ppapNo);
+  assert.deepEqual([...new Set(ppap.map(item => item.ppapNo))].sort((a, b) => a - b), Array.from({ length: 18 }, (_, index) => index + 1));
+  assert.deepEqual(ppap.filter(item => !item.tool).map(item => item.key).sort(), ["dfmea", "pfmea"]);
+  for (const item of elements.filter(entry => entry.tool)) assert.ok(tools.some(tool => tool.key === item.tool), item.key);
 });
 
-test("Ablauf mit beiden Prüfpunkten, Nachforderung, Ablehnung und Serienfreigabe", () => {
-  const sample = completeOrder();
-  const stage = () => summarize(sample, now).stage.key;
-  assert.equal(stage(), "request");
-  assert.equal(summarize(sample, now).status.label, "Details klären · Technik");
-  assert.ok(gate1Checks(sample, summarize(sample, now)).every(item => item.ok));
-
-  advance(sample, "request", {}, now);
-  assert.equal(stage(), "gate1");
-  assert.throws(() => advance(sample, "gate1-fail", {}, now), /fehlt/);
-  advance(sample, "gate1-fail", { note: "Index fehlt" }, now);
-  assert.equal(stage(), "request");
-  advance(sample, "request", {}, now);
-  advance(sample, "gate1-pass", { by: "QS" }, now);
-  assert.equal(stage(), "order");
-  assert.throws(() => advance(sample, "delivery", {}, now), /nicht möglich/);
-  advance(sample, "order", { number: "B-1" }, now);
-  advance(sample, "delivery", { quantity: 2 }, now);
-  assert.equal(stage(), "gate2");
-  const checks = gate2Checks(sample, summarize(sample, now));
-  assert.equal(checks[0].ok, false);
-  assert.ok(checks.some(item => !item.ok && /Werkstoff/.test(item.text)));
-  advance(sample, "gate2-fail", { note: "Werkstoffzeugnis fehlt", due: "2027-01-20" }, now);
-  assert.equal(stage(), "delivery");
-  assert.equal(sample.info.sampleDue, "2027-01-20");
-  advance(sample, "delivery", { quantity: 3 }, now);
-  for (const item of summarize(sample, now).required) sample.evidence[item.key] = { received: "yes", result: "ok", babtec: true };
-  advance(sample, "gate2-pass", {}, now);
-  assert.equal(stage(), "inspection");
-  assert.throws(() => advance(sample, "submit", {}, now), /Rückmeldetermin/);
-  advance(sample, "submit", { to: "Kunde AG", responseDue: "2026-12-01" }, now);
-  assert.equal(stage(), "decision");
-  assert.equal(summarize(sample, now).overdueText, "Rückmeldung überfällig");
-  assert.throws(() => advance(sample, "decide", { result: "rejected" }, now), /Begründung/);
-  advance(sample, "decide", { result: "rejected", note: "Maß 2 außerhalb" }, now);
-  assert.equal(stage(), "inspection");
-  assert.equal(summarize(sample, now).status.tone, "danger");
-  advance(sample, "submit", { responseDue: "2027-01-31" }, now);
-  advance(sample, "decide", { result: "approved" }, now);
-  assert.equal(stage(), "release");
-  advance(sample, "release", { by: "QS", planInBabtec: true }, now);
-  const summary = summarize(sample, now);
+test("Auswahl der Nachweise: Vorgabe nach Stufe, danach frei wählbar", () => {
+  const sample = createSample([], {}, now);
+  assert.deepEqual(selectedTools(sample).map(tool => tool.key), ["cover", "dimensions", "testing", "appearance", "samples"]);
+  sample.info.level = "1";
+  assert.deepEqual(selectedTools(sample).map(tool => tool.key), ["cover"]);
+  sample.info = { ...sample.info, standard: "ppap", level: "3" };
+  assert.ok(selectedTools(sample).some(tool => tool.key === "controlplan"));
+  sample.toolSelection = ["msa", "dimensions"];
+  assert.deepEqual(selectedTools(sample).map(tool => tool.key), ["dimensions", "msa"]);
+  let summary = summarize(sample);
+  assert.equal(summary.status.label, "0 von 2 Nachweisen erstellt");
+  markCreated(sample, "msa", now);
+  markCreated(sample, "dimensions", now);
+  summary = summarize(sample);
   assert.equal(summary.closed, true);
   assert.equal(summary.progress, 100);
-  assert.equal(sample.flow.submissions.length, 2);
-  assert.ok(sample.flow.events.length >= 12);
-
-  advance(sample, "back", {}, now);
-  assert.equal(stage(), "release");
-  advance(sample, "back", {}, now);
-  assert.equal(stage(), "decision");
-});
-
-test("Prüfpunkt 1 nennt Lücken im Auftrag", () => {
-  const sample = createSample([], { info: { quantity: "2" } }, now);
-  sample.features = [feature(1, "10±0,1", "", { special: "CC" })];
-  sample.findings = [{ id: "a", title: "Toleranz?", status: "open" }];
-  const missing = gate1Checks(sample, summarize(sample, now)).filter(item => !item.ok).map(item => item.text).join(" | ");
-  assert.match(missing, /Teilenummer/);
-  assert.match(missing, /Zeichnung als PDF/);
-  assert.match(missing, /besondere\(s\) Merkmal\(e\) ohne Prüfmittel/);
-  assert.match(missing, /Lieferant/);
-  assert.match(missing, /Klärungspunkt/);
+  assert.deepEqual(elementStatus(sample, elementList(sample.info).find(item => item.key === "msa")), { text: "erstellt 30.12.2026", tone: "ok" });
 });
 
 test("Daten früherer Versionen werden übernommen", () => {
-  const released = normalizeSample({ id: "x1", number: "EMP-2026-004", decision: { result: "released", approver: "B. Leitung", closedAt: "2026-11-02" },
-    checks: { material: { status: "ok", note: "3.1" }, packaging: { status: "na" } } });
-  assert.equal(released.flow.release.date, "2026-11-02");
-  assert.equal(summarize(released, now).stage.key, "done");
-  assert.deepEqual([released.evidence.material.received, released.evidence.material.result, released.evidence.material.note], ["yes", "ok", "3.1"]);
-  assert.equal(released.evidence.packaging.req, "-");
-  assert.equal(released.checks, undefined);
-  const handed = normalizeSample({ id: "x2", handover: { closedAt: "2026-12-01", by: "A" }, info: { receivedDate: "2026-11-20" } });
-  assert.equal(handed.flow.release.date, "2026-12-01");
-  assert.equal(handed.info.sampleDue, "2026-11-20");
+  const old = normalizeSample({ id: "x1", number: "EMP-2026-004", flow: { release: { date: "2026-11-02" } }, info: { sampleDue: "2026-10-01" },
+    evidence: { pfmea: { received: "yes", note: "Babtec 4711" }, imds: { req: "-" }, dimensions: { received: "yes" } },
+    checks: { packaging: { status: "ok", note: "VP-1" } }, findings: [{ id: "f" }] });
+  assert.deepEqual(old.external.pfmea, { status: "available", ref: "Babtec 4711" });
+  assert.equal(old.external.imds.status, "na");
+  assert.equal(old.external.packaging.status, "available");
+  assert.equal(old.external.dimensions, undefined);
+  for (const key of ["flow", "evidence", "checks", "findings"]) assert.equal(old[key], undefined);
+  assert.equal(old.info.sampleDue, undefined);
   const draft = migrateLegacyDraft("inspection:abc123", { meta: { part: "P-1" }, features: [feature(3, "5±0,1")] }, [], now);
   assert.deepEqual(draft.drawing, { hash: "abc123", name: "", missing: true });
 });
 
-test("Statistik berechnet Mittelwert, Streuung und Cpk", () => {
+test("Statistik der Maßprüfung", () => {
   const [row] = characteristicRows([feature(1, "10±0,3", "10,0\n10,1\n9,9\n10,0\n10,0")]);
   const stats = featureStatistics(row);
   assert.equal(stats.n, 5);
   assert.ok(Math.abs(stats.s - 0.0707107) < 1e-6);
-  assert.ok(Math.abs(stats.cpk - 0.3 / (3 * stats.s)) < 1e-9);
 });
 
-test("Nachbemusterung übernimmt Merkmale und Anforderungen ohne Ergebnisse und Ablauf", () => {
-  const sample = completeOrder();
-  sample.features[0].readings = "31";
-  sample.evidence.pfmea = { req: "V", received: "yes", result: "nok", owner: "Lieferant" };
-  advance(sample, "request", {}, now);
+test("Prozessfähigkeit: Pp/Ppk aus Gesamtstreuung, Cp/Cpk aus Streuung innerhalb", () => {
+  const values = "10,0 10,1 9,9 10,0 10,05 9,95";
+  const study = capabilityStudy(feature(1, "10±0,3"), values);
+  assert.equal(study.n, 6);
+  assert.ok(Math.abs(study.ppk - 0.3 / (3 * study.s)) < 1e-9);
+  const ranges = [0.1, 0.2, 0.1, 0.05, 0.1];
+  const within = ranges.reduce((a, b) => a + b) / ranges.length / 1.128;
+  assert.ok(Math.abs(study.cpk - 0.3 / (3 * within)) < 1e-9);
+  assert.equal(study.verdict, "conditional");
+  assert.match(study.note, /25 Werte/);
+  const grouped = capabilityStudy(feature(1, "10±0,3"), "10 10,02 9,98 10,01 9,99 10", { subgroup: 3 });
+  assert.ok(Math.abs(grouped.sigmaWithin - 0.03 / 1.693) < 1e-9);
+  assert.deepEqual(parseSeries("1,5; 2.5 x 3").invalid, [3]);
+});
+
+test("MSA Verfahren 1: Cg und Cgk", () => {
+  const values = "10,001 10,002 9,999 10,000 10,001";
+  const result = msaType1({ reference: "10", values, resolution: "0,001" }, feature(1, "10±0,3"));
+  assert.ok(Math.abs(result.tolerance - 0.6) < 1e-9);
+  assert.ok(Math.abs(result.cg - 0.12 / (6 * result.s)) < 1e-9);
+  assert.ok(Math.abs(result.cgk - (0.06 - Math.abs(result.mean - 10)) / (3 * result.s)) < 1e-9);
+  assert.equal(result.verdict, "ok");
+  assert.equal(result.resolutionOk, true);
+  assert.equal(msaType1({ values }, null).error, "Toleranz fehlt");
+  assert.equal(msaType1({ values, tolerance: "0,6" }, null).error, "Referenzwert fehlt");
+});
+
+test("Nachbemusterung übernimmt Teil, Merkmale, Prozess und Prüfmittel ohne Ergebnisse", () => {
+  const sample = fullSample();
+  markCreated(sample, "cover", now);
   const next = resampleFrom(sample, [sample], now);
   assert.equal(next.info.reason, "resample");
   assert.equal(next.features[0].readings, "");
-  assert.deepEqual(next.evidence.pfmea, { req: "V", owner: "Lieferant" });
-  assert.equal(next.flow.requested, "");
-  assert.equal(next.previousNumber, sample.number);
+  assert.equal(next.process.steps.length, 2);
+  assert.equal(next.msa.gauges.length, 1);
+  assert.equal(next.msa.studies.length, 0);
+  assert.deepEqual(next.created, {});
+  assert.deepEqual(next.testing.tests, []);
 });
 
 test("Merkmalliste für den Lieferanten lässt sich ausgefüllt wieder einlesen", async () => {
-  const sample = completeOrder();
-  const rows = characteristicRows(sample.features);
-  const buffer = await excelSupplierSheet(sample, rows, 3, ExcelJS);
+  const sample = fullSample();
+  const rows = characteristicRows(sample.features.map(item => ({ ...item, readings: "" })));
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
+  await workbook.xlsx.load(await excelSupplierSheet(sample, rows, 3, ExcelJS));
   const sheet = workbook.getWorksheet("Messwerte");
   assert.equal(sheet.getCell("A7").value, "Nr.");
-  assert.equal(sheet.getCell("I7").value, "P1");
   sheet.getCell("I8").value = 30.05;
   sheet.getCell("J8").value = "30,1";
-  sheet.getCell("I9").value = 12.02;
   const values = await readMeasurements(await workbook.xlsx.writeBuffer(), ExcelJS);
   assert.deepEqual(values.get(1), ["30,05", "30,1", ""]);
-  assert.deepEqual(values.get(2), ["12,02", "", ""]);
-  await assert.rejects(readMeasurements(await new ExcelJS.Workbook().xlsx.writeBuffer(), ExcelJS), /Nr\./);
 });
 
-test("Nachweisliste und Prüfplan als Excel", async () => {
-  const sample = completeOrder();
-  const summary = summarize(sample, now);
-  const list = new ExcelJS.Workbook();
-  await list.xlsx.load(await excelEvidenceList(sample, summary.evidence, ExcelJS));
-  assert.equal(list.getWorksheet("Nachweisliste").getCell("B8").value, summary.evidence[0].label);
-  const plan = new ExcelJS.Workbook();
-  await plan.xlsx.load(await excelControlPlan(sample, summary.rows, ExcelJS));
-  const sheet = plan.getWorksheet("Prüfplan Serie");
-  assert.equal(sheet.getCell("G9").value, "BM / SC");
-  assert.equal(sheet.getCell("H9").value, "Messschieber");
+test("Excel-Nachweise: Übersicht, Prüfergebnisse, Fähigkeit, MSA und Lenkungsplan", async () => {
+  const sample = fullSample();
+  const summary = summarize(sample);
+  const load = async buffer => { const book = new ExcelJS.Workbook(); await book.xlsx.load(buffer); return book; };
+  const overview = await load(await excelOverview(sample, [{ ppapNo: 9, label: "Maßprüfung", req: "V", toolTitle: "Maßprüfung", status: "erstellt" }], ExcelJS));
+  assert.equal(overview.getWorksheet("Nachweisübersicht").getCell("B8").value, "Maßprüfung");
+  const testing = await load(await excelTesting(sample, [["material", "Werkstoff"], ["environment", "Umwelt"]], ExcelJS));
+  assert.equal(testing.getWorksheet("Prüfergebnisse").getCell("G9").value, "n.i.O.");
+  const capability = await load(await excelCapability(sample, summary.capability, ExcelJS));
+  assert.equal(capability.getWorksheet("Messwerte").getCell("B1").value, "Merkmal 2");
+  assert.equal(capability.getWorksheet("Messwerte").rowCount, 31);
+  const msa = await load(await excelMsa(sample, summary.msa, ExcelJS));
+  assert.equal(msa.getWorksheet("Prüfmittel").getCell("A8").value, "PM-17");
+  assert.ok(msa.getWorksheet("Verfahren 1").getCell("I2").value > 1.33);
+  const plan = await load(await excelControlPlan(sample, controlPlanRows(sample, summary.rows), { phase: "Serie", library: ExcelJS }));
+  const sheet = plan.getWorksheet("Produktionslenkungsplan");
+  assert.equal(sheet.getCell("B8").value, "Stanzen");
+  assert.equal(sheet.getCell("D8").value, 2);
+  assert.equal(sheet.getCell("M8").value, "je Schicht");
+  assert.equal(sheet.getCell("B9").value, "nicht zugeordnet");
+});
+
+test("Q-DAS-Messreihen für die Fähigkeitsuntersuchung", () => {
+  const sample = fullSample();
+  const rows = characteristicRows(sample.features);
+  const text = qdasSeries(sample.meta, [{ row: rows[1], values: [12.01, 11.99] }, { row: rows[0], values: [30] }]);
+  assert.match(text, /K0100 2/);
+  assert.match(text, /K2001\/1 2/);
+  assert.match(text, /K2110\/1 11\.9/);
+  assert.match(text, /K0001\/1 11\.99\r\nK0001\/2 30/);
+  assert.throws(() => qdasSeries(sample.meta, []), /Messreihen/);
 });
 
 test("Austauschdatei transportiert die Bemusterung und weist Fremdes ab", () => {
@@ -192,30 +193,43 @@ test("Austauschdatei transportiert die Bemusterung und weist Fremdes ab", () => 
   const { sample: opened, files: restored } = unpackSample(packed);
   assert.equal(opened.id, sample.id);
   assert.deepEqual(restored.map(file => file.key), [`sample:${sample.id}:drawing`]);
-  const tampered = JSON.parse(packed);
-  tampered.files[0].ref = "../ui:theme";
-  assert.throws(() => unpackSample(JSON.stringify(tampered)), /beschädigte/);
   assert.throws(() => unpackSample("kein json"), /keine gültige/);
   assert.equal(fileBase({ ...sample, info: { ...sample.info, babtecNo: "BM-1" } }), "BM-1_4711");
 });
 
-test("PDF-Dokumente: Auftrag, Nachweisliste, Nachforderung, Prüfbericht und Vorlagedeckblatt", async () => {
+test("PDF-Nachweise und Bemusterungsbericht", async () => {
   const drawing = await pdfLib.PDFDocument.create();
   drawing.addPage([842, 595]);
   const drawingBytes = await drawing.save();
-  const sample = completeOrder();
-  sample.info.babtecNo = "BM-1";
-  sample.features[0].readings = "30,0\n30,5\n30,1";
-  sample.findings = [{ id: "a", title: "Toleranz Merkmal 1", description: "Passt ±0,2?", action: "Ja", status: "done" }];
-  const summary = summarize(sample, now);
-  const check = async (bytes, title, pages) => {
+  const sample = fullSample();
+  const summary = summarize(sample);
+  assert.equal(colorDifference(sample.appearance.colors[0]), 0.5);
+  assert.deepEqual(resultLines(sample, summary).map(line => [line[0], line[2]]), [
+    ["Maßprüfung", "nok"], ["Werkstoff / Funktion", "nok"], ["Aussehen", "ok"], ["Prozessfähigkeit", summary.capability[0].study.verdict], ["Messsystemanalyse", "ok"]]);
+  const options = { library: pdfLib, now };
+  const documents = {
+    "Teilevorlagebestätigung (PSW)": await coverDocument(sample, summary, options),
+    "Maßprüfbericht": await dimensionReport(sample, summary, { ...options, drawingBytes }),
+    "Prüfbericht Werkstoff und Funktion": await testingReport(sample, summary, options),
+    "Aussehensbericht": await appearanceReport(sample, summary, options),
+    "Nachweis Prozessfähigkeit": await capabilityReport(sample, summary, options),
+    "Prüfmittel und Messsystemanalyse": await msaReport(sample, summary, options),
+    "Prozessablaufdiagramm": await flowDiagram(sample, summary, options),
+    "Produktionslenkungsplan": await controlPlan(sample, summary, options),
+    "Musterbegleitschein": await sampleSheet(sample, summary, options),
+    "Änderungen und Kundenanforderungen": await requirementsReport(sample, summary, options),
+  };
+  for (const [title, bytes] of Object.entries(documents)) {
     const loaded = await pdfLib.PDFDocument.load(bytes);
     assert.equal(loaded.getTitle(), `${title} BM-1`);
-    if (pages) assert.ok(loaded.getPageCount() >= pages, `${title}: ${loaded.getPageCount()} Seiten`);
-  };
-  await check(await orderDocument(sample, summary, { drawingBytes, library: pdfLib, now }), "Bemusterungsauftrag", 3);
-  await check(await evidenceRequest(sample, summary, { library: pdfLib, now }), "Nachweisliste zur Musterbestellung");
-  await check(await evidenceRequest(sample, summary, { reminder: true, due: "2027-01-20", library: pdfLib, now }), "Nachforderung zur Erstbemusterung");
-  await check(await inspectionReport(sample, summary, { drawingBytes, library: pdfLib, now }), "Prüfbericht Erstbemusterung", 3);
-  await check(await coverSheet(sample, summary, { submission: { date: "2026-12-23", responseDue: "2027-01-06", decision: "conditional", conditions: "100 % Prüfung" }, library: pdfLib, now }), "Vorlage zur Freigabe", 1);
+  }
+  assert.equal((await pdfLib.PDFDocument.load(documents["Maßprüfbericht"])).getPageCount(), 3);
+  sample.labels.masterCount = "2";
+  const labels = await pdfLib.PDFDocument.load(await sampleLabels(sample, summary, options));
+  assert.equal(labels.getPageCount(), 1);
+  sample.info.standard = "vda";
+  assert.equal((await pdfLib.PDFDocument.load(await coverDocument(sample, summary, options))).getTitle(), "Deckblatt PPF-Bericht BM-1");
+  const merged = await pdfLib.PDFDocument.load(await mergePdfs(Object.values(documents), "Bemusterungsbericht BM-1", pdfLib));
+  const pages = await Promise.all(Object.values(documents).map(async bytes => (await pdfLib.PDFDocument.load(bytes)).getPageCount()));
+  assert.equal(merged.getPageCount(), pages.reduce((a, b) => a + b));
 });

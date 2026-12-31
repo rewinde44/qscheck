@@ -215,6 +215,38 @@ export function qdasPlan(meta, rows, { includeMeasurements = false } = {}) {
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
+/**
+ * Q-DAS-Datei (.dfq) mit Messreihen je Merkmal, z. B. für die Fähigkeitsuntersuchung.
+ * series: [{ row, values: number[] }] – Werte in der Einheit des Merkmals; die Reihen dürfen unterschiedlich lang sein.
+ */
+export function qdasSeries(meta, series) {
+  const part = qText(meta.part, 40);
+  const description = qText(meta.description, 80);
+  if (!part || !description) throw new Error("Für Q-DAS sind Teilenummer und Teilebezeichnung erforderlich.");
+  if (!series.length) throw new Error("Für Q-DAS zuerst Messreihen erfassen.");
+  const invalid = series.find(({ row }) => row.attributive || row.error || row.minimum === undefined || row.maximum === undefined);
+  if (invalid) throw new Error(`Merkmal ${invalid.row.number}: Für Q-DAS ist ein gültiges Maß mit Unter- und Obergrenze nötig.`);
+  const lines = [`K0100 ${series.length}`, `K1001 ${part}`, `K1002 ${description}`];
+  for (const [key, value, length] of [["K1041", meta.drawing, 30], ["K1042", meta.revision, 20]]) {
+    const safe = qText(value, length);
+    if (safe) lines.push(`${key} ${safe}`);
+  }
+  series.forEach(({ row, values }, index) => {
+    const suffix = index + 1;
+    const type = featureType(row);
+    const digits = Math.max(decimalPlaces([row.nominal, row.minimum, row.maximum]),
+      ...values.map(value => String(value).split(".")[1]?.length ?? 0));
+    lines.push(`K2001/${suffix} ${row.number}`, `K2002/${suffix} ${qText(featureName(row), 80)}`, `K2004/${suffix} 0`);
+    if (type.quantity) lines.push(`K2009/${suffix} ${type.quantity}`);
+    lines.push(`K2022/${suffix} ${Math.min(digits, 8)}`, `K2101/${suffix} ${row.nominal / scale}`, `K2110/${suffix} ${row.minimum / scale}`,
+      `K2111/${suffix} ${row.maximum / scale}`, `K2142/${suffix} ${row.unit}`);
+  });
+  series.forEach(({ values }, index) => {
+    for (const value of values) lines.push(`K0001/${index + 1} ${value}`);
+  });
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
 function candidateAt(item, text, offset, view) {
   const [a, b, , , x, y] = item.transform;
   const angle = Math.atan2(b, a);

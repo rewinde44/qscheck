@@ -117,7 +117,7 @@ function sampleHeader(sample) {
   return [
     ["Teilenummer", sample.meta.part], ["Bezeichnung", sample.meta.description],
     ["Zeichnung / Index", [sample.meta.drawing, sample.meta.revision].filter(Boolean).join(" / ")], ["Lieferant", sample.info.supplier],
-    ["Vorgang", sample.info.babtecNo || sample.number], ["Muster bis", sample.info.sampleDue ? sample.info.sampleDue.split("-").reverse().join(".") : ""],
+    ["Vorgang", sample.info.babtecNo || sample.number], ["Kunde", sample.info.customer],
   ];
 }
 
@@ -187,43 +187,105 @@ export async function readMeasurements(buffer, library) {
   throw new Error("In der Datei wurde keine Merkmalliste mit der Spalte „Nr.“ gefunden.");
 }
 
-/** Nachweisliste für die Bestellung: was vorzulegen und was beim Lieferanten zu hinterlegen ist. */
-export async function excelEvidenceList(sample, evidence, library) {
+/** Nachweisübersicht: alle Elemente mit Anforderung nach Verfahren/Stufe und Stand. items: [{ ppapNo, label, req, tool, status }] */
+export async function excelOverview(sample, items, library) {
   const { Workbook } = library ?? await loadExcel();
   const workbook = new Workbook();
-  const sheet = workbook.addWorksheet("Nachweisliste", { views: [{ state: "frozen", ySplit: 7 }] });
-  sheet.columns = [9, 40, 40, 14, 16, 13, 16, 16, 32].map(width => ({ width }));
-  title(sheet, "Erstbemusterung · Nachweisliste", 9);
+  const sheet = workbook.addWorksheet("Nachweisübersicht", { views: [{ state: "frozen", ySplit: 7 }] });
+  sheet.columns = [9, 42, 14, 38, 40].map(width => ({ width }));
+  title(sheet, "Erstbemusterung · Nachweisübersicht", 5);
   heading(sheet, 2, sampleHeader(sample));
-  sheet.getCell("A5").value = "V = mit den Mustern vorlegen · H = beim Lieferanten hinterlegen und auf Anforderung vorlegen";
+  sheet.getCell("A5").value = "V = vorlegen · H = beim Lieferanten hinterlegen · - = entfällt";
   sheet.getCell("A5").font = { italic: true, color: { argb: "FF5B6577" } };
-  styleHeader(sheet, 7, ["PPAP-Nr.", "Nachweis", "Hinweis", "Anforderung", "Verantwortlich", "Termin", "Eingang", "Bewertung", "Bemerkung"]);
-  evidence.filter(item => item.req !== "-").forEach((item, index) => {
-    const record = sheet.addRow([item.ppapNo ?? "", item.label, item.hint, item.req, item.owner, item.due ? item.due.split("-").reverse().join(".") : "",
-      item.received === "yes" ? "eingegangen" : item.received === "no" ? "fehlt" : "", item.result === "ok" ? "i.O." : item.result === "nok" ? "n.i.O." : "", item.note]);
-    zebra(record, index);
-  });
+  styleHeader(sheet, 7, ["PPAP-Nr.", "Nachweis", "Anforderung", "Erstellt mit", "Stand"]);
+  items.forEach((item, index) => zebra(sheet.addRow([item.ppapNo ?? "", item.label, item.req, item.toolTitle, item.status]), index));
   return workbook.xlsx.writeBuffer();
 }
 
-/** Prüfplan-Vorlage für die Serie, als Grundlage für den Prüfplan in Babtec. */
-export async function excelControlPlan(sample, rows, library) {
+/** Produktionslenkungsplan; entries: [{ step, row }] in Prozessreihenfolge. */
+export async function excelControlPlan(sample, entries, { phase = "", library } = {}) {
   const { Workbook } = library ?? await loadExcel();
   const workbook = new Workbook();
-  const sheet = workbook.addWorksheet("Prüfplan Serie", { views: [{ state: "frozen", ySplit: 7 }] });
-  sheet.columns = [7, 30, 22, 12, 12, 9, 10, 24, 18, 14, 20, 26].map(width => ({ width }));
-  title(sheet, "Prüfplan Serie (Vorlage für Babtec)", 12);
+  const sheet = workbook.addWorksheet("Produktionslenkungsplan", { views: [{ state: "frozen", ySplit: 7 }], pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  sheet.columns = [8, 24, 20, 7, 24, 18, 12, 12, 8, 9, 22, 14, 16, 20, 26].map(width => ({ width }));
+  title(sheet, `Produktionslenkungsplan${phase ? ` · ${phase}` : ""}`, 15);
   heading(sheet, 2, sampleHeader(sample));
-  styleHeader(sheet, 7, ["Nr.", "Merkmal", "Sollwert / Vorgabe", "Untergrenze", "Obergrenze", "Einheit", "BM", "Prüfmittel",
-    "Prüfhäufigkeit", "Stichprobe", "Dokumentation", "Reaktionsplan"]);
-  rows.forEach((row, index) => {
-    const record = sheet.addRow([row.number, featureName(row), row.attributive ? row.specification || "attributiv" : row.dimension,
+  styleHeader(sheet, 7, ["Prozess-Nr.", "Prozessschritt", "Maschine / Vorrichtung", "Merkmal", "Produktmerkmal", "Spezifikation", "Untergrenze", "Obergrenze",
+    "Einheit", "BM", "Prüfmethode / Prüfmittel", "Stichprobe", "Häufigkeit", "Lenkungsmethode", "Reaktionsplan"]);
+  entries.forEach(({ step, row }, index) => {
+    const record = sheet.addRow([step?.number ?? "", step?.name ?? "nicht zugeordnet", step?.machine ?? "", row.number, featureName(row),
+      row.attributive ? row.specification || "attributiv" : row.dimension,
       row.attributive || row.error ? null : numeric(row.minimum), row.attributive || row.error ? null : numeric(row.maximum),
-      row.attributive ? "" : featureType(row).unit, specialLabels[row.special] ?? "", row.gauge ?? "",
-      row.special ? "jedes Los" : "", "", row.special ? "Messwerte" : "", ""]);
+      row.attributive ? "" : featureType(row).unit, specialLabels[row.special] ?? "", row.gauge ?? "", row.sampleSize ?? "", row.frequency ?? "",
+      row.control ?? "", row.reaction ?? ""]);
     zebra(record, index);
   });
-  for (const column of [4, 5]) sheet.getColumn(column).numFmt = "0.######";
+  for (const column of [7, 8]) sheet.getColumn(column).numFmt = "0.######";
+  return workbook.xlsx.writeBuffer();
+}
+
+const ratingText = value => ({ ok: "i.O.", nok: "n.i.O.", conditional: "mit Auflage" })[value] ?? "";
+
+/** Werkstoff-, Funktions- und Zuverlässigkeitsprüfungen. */
+export async function excelTesting(sample, kinds, library) {
+  const { Workbook } = library ?? await loadExcel();
+  const workbook = new Workbook();
+  const sheet = workbook.addWorksheet("Prüfergebnisse", { views: [{ state: "frozen", ySplit: 7 }] });
+  sheet.columns = [22, 30, 22, 30, 30, 8, 12].map(width => ({ width }));
+  title(sheet, "Erstbemusterung · Werkstoff- und Funktionsprüfung", 7);
+  heading(sheet, 2, [...sampleHeader(sample).slice(0, 4), ["Labor", sample.testing.lab], ["Zeugnis-Nr.", sample.testing.certificateNo]]);
+  styleHeader(sheet, 7, ["Art", "Prüfung", "Norm / Methode", "Anforderung", "Ergebnis", "Anzahl", "Bewertung"]);
+  sample.testing.tests.forEach((item, index) => zebra(sheet.addRow([kinds.find(([key]) => key === item.kind)?.[1] ?? "", item.name, item.standard,
+    item.requirement, item.result, item.samples, ratingText(item.rating)]), index));
+  return workbook.xlsx.writeBuffer();
+}
+
+/** Messreihen der Fähigkeitsuntersuchung: ein Blatt Übersicht, Werte spaltenweise je Merkmal. */
+export async function excelCapability(sample, items, library) {
+  const { Workbook } = library ?? await loadExcel();
+  const workbook = new Workbook();
+  const sheet = workbook.addWorksheet("Übersicht", { views: [{ state: "frozen", ySplit: 7 }] });
+  sheet.columns = [7, 30, 12, 12, 8, 12, 12, 9, 9, 9, 9, 14].map(width => ({ width }));
+  title(sheet, "Erstbemusterung · Prozessfähigkeit", 12);
+  heading(sheet, 2, [...sampleHeader(sample).slice(0, 4), ["Maschine", sample.capability.machine], ["Mindest-Ppk", sample.capability.target]]);
+  styleHeader(sheet, 7, ["Nr.", "Merkmal", "Untergrenze", "Obergrenze", "n", "Mittelwert", "Std.-Abw.", "Pp", "Ppk", "Cp", "Cpk", "Bewertung"]);
+  const round = (value, digits) => Number.isFinite(value) ? Number(value.toFixed(digits)) : null;
+  items.forEach(({ number, feature, study }, index) => zebra(sheet.addRow([number, `${featureName(feature)} ${feature.dimension ?? ""}`.trim(),
+    study.limits?.lower ?? null, study.limits?.upper ?? null, study.n, round(study.mean, 6), round(study.s, 6), round(study.pp, 3), round(study.ppk, 3),
+    round(study.cp, 3), round(study.cpk, 3), ({ ok: "fähig", conditional: "bedingt fähig", nok: "nicht fähig" })[study.verdict] ?? "offen"]), index));
+  const values = workbook.addWorksheet("Messwerte", { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }] });
+  values.getColumn(1).width = 8;
+  styleHeader(values, 1, ["Wert", ...items.map(item => `Merkmal ${item.number}`)]);
+  const longest = Math.max(0, ...items.map(item => item.study.values.length));
+  for (let index = 0; index < longest; index++) values.addRow([index + 1, ...items.map(item => item.study.values[index] ?? null)]);
+  items.forEach((_, index) => { values.getColumn(index + 2).width = 14; });
+  return workbook.xlsx.writeBuffer();
+}
+
+/** Prüfmittelliste und Messsystemanalyse Verfahren 1. */
+export async function excelMsa(sample, studies, library) {
+  const { Workbook } = library ?? await loadExcel();
+  const workbook = new Workbook();
+  const sheet = workbook.addWorksheet("Prüfmittel", { views: [{ state: "frozen", ySplit: 7 }] });
+  sheet.columns = [16, 30, 20, 14, 18, 14, 14].map(width => ({ width }));
+  title(sheet, "Erstbemusterung · Prüfmittelliste", 7);
+  heading(sheet, 2, sampleHeader(sample).slice(0, 4));
+  styleHeader(sheet, 7, ["Prüfmittel-Nr.", "Bezeichnung", "Messbereich", "Auflösung", "Merkmale", "Kalibriert bis", "teilespezifisch"]);
+  sample.msa.gauges.forEach((gauge, index) => zebra(sheet.addRow([gauge.number, gauge.name, gauge.range, gauge.resolution, gauge.features,
+    gauge.calibratedUntil ? gauge.calibratedUntil.split("-").reverse().join(".") : "", gauge.special ? "ja" : "nein"]), index));
+  const msa = workbook.addWorksheet("Verfahren 1", { views: [{ state: "frozen", ySplit: 1 }] });
+  msa.columns = [16, 10, 14, 12, 8, 14, 14, 10, 10, 12].map(width => ({ width }));
+  styleHeader(msa, 1, ["Prüfmittel", "Merkmal", "Referenzwert", "Toleranz", "n", "Mittelwert", "Std.-Abw.", "Cg", "Cgk", "Ergebnis"]);
+  const round = (value, digits) => Number.isFinite(value) ? Number(value.toFixed(digits)) : null;
+  studies.forEach(({ study, result }, index) => {
+    const gauge = sample.msa.gauges.find(item => item.id === study.gauge);
+    zebra(msa.addRow([gauge?.number ?? "", study.feature ?? "", round(result.reference, 6), round(result.tolerance, 6), result.n, round(result.mean, 6),
+      round(result.s, 6), round(result.cg, 3), round(result.cgk, 3), result.verdict === "ok" ? "fähig" : result.verdict === "nok" ? "nicht fähig" : "offen"]), index);
+  });
+  const values = workbook.addWorksheet("Messwerte");
+  styleHeader(values, 1, ["Messung", ...studies.map(({ study }, index) => `Untersuchung ${index + 1}${study.feature ? ` (M ${study.feature})` : ""}`)]);
+  const longest = Math.max(0, ...studies.map(item => item.result.values.length));
+  for (let index = 0; index < longest; index++) values.addRow([index + 1, ...studies.map(item => item.result.values[index] ?? null)]);
   return workbook.xlsx.writeBuffer();
 }
 

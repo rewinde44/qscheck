@@ -82,8 +82,8 @@
       <div class="hero">
         <div>
           <p class="eyebrow">Arbeitsplatz</p>
-          <h1 id="home-title">Beauftragen, prüfen, freigeben.</h1>
-          <p class="page-intro">Erstbemusterung nach PPAP oder VDA 2 – vom Auftrag der Technik über zwei Prüfpunkte bis zur Serienfreigabe. Nachweise bleiben in Babtec, QS-Check liefert die PDF- und Excel-Dokumente dazu. Alles läuft im Browser.</p>
+          <h1 id="home-title">Nachweise erstellen, in Babtec ablegen.</h1>
+          <p class="page-intro">Die Toolbox für Bemusterungsnachweise nach PPAP und VDA 2: Deckblatt, Maßprüfung, Werkstoff und Funktion, Aussehen, Prozessfähigkeit, MSA, Lenkungsplan und mehr – einzeln als PDF, Excel oder Q-DAS. Den Ablauf steuert Babtec. Alles läuft im Browser.</p>
         </div>
         <button class="btn" type="button" data-action="palette"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#search"></use></svg>Befehle<kbd data-shortcut>Strg K</kbd></button>
       </div>
@@ -91,7 +91,7 @@
       <section class="card upcoming" aria-labelledby="upcoming-title">
         <div class="card-head">
           <span class="card-icon teal"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#stamp"></use></svg></span>
-          <div><h2 id="upcoming-title">Anstehende Bemusterungen</h2><p class="muted small">Offene Vorgänge mit aktuellem Schritt und Termin</p></div>
+          <div><h2 id="upcoming-title">Bemusterungen in Arbeit</h2><p class="muted small">Zuletzt bearbeitet, mit Stand der ausgewählten Nachweise</p></div>
           <span class="spacer"></span>
           <button class="btn primary" type="button" data-action="new-sample"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#plus"></use></svg>Neue Bemusterung</button>
         </div>
@@ -120,7 +120,7 @@
             <li><span><kbd>Alt</kbd> <kbd>N</kbd></span>Neue Erstbemusterung anlegen</li>
             <li><span><kbd>Esc</kbd></span>Stempelmodus oder Dialog beenden</li>
             <li><span><kbd>Enter</kbd></span>In der Messwerttabelle zum nächsten Merkmal desselben Prüflings springen</li>
-            <li><span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#stamp"></use></svg></span>„Weitergeben“ erstellt eine Austauschdatei, mit der Technik und QS denselben Vorgang bearbeiten</li>
+            <li><span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#stamp"></use></svg></span>„Weitergeben“ erstellt eine Austauschdatei mit Zeichnung und allen Eingaben, z. B. für Technik oder Labor</li>
           </ul>
         </section>
       </div>
@@ -142,7 +142,7 @@
       <div class="privacy-layout">
         <div class="card prose">
           <h2>Speicherung auf diesem Gerät</h2>
-          <p>QS-Check speichert Einstellungen, Entwürfe und Bemusterungen im Browserprofil (<code>localStorage</code>). Zeichnungen und angehängte Nachweise einer Bemusterung legt QS-Check im lokalen Dateispeicher des Browsers (<code>IndexedDB</code>) ab. Im PDF-Extractor geöffnete Dateien verbleiben nur im Arbeitsspeicher; Änderungen an Word-Dateien sicherst du mit dem Download.</p>
+          <p>QS-Check speichert Einstellungen, Entwürfe und Bemusterungen im Browserprofil (<code>localStorage</code>). Zeichnungen einer Bemusterung legt QS-Check im lokalen Dateispeicher des Browsers (<code>IndexedDB</code>) ab. Im PDF-Extractor geöffnete Dateien verbleiben nur im Arbeitsspeicher; Änderungen an Word-Dateien sicherst du mit dem Download.</p>
           <p>Das Löschen von Website-Daten oder das Beenden einer privaten Sitzung kann die Eingaben entfernen. Personen mit Zugriff auf dein Browserprofil können die Daten einsehen. Es gibt keine Serversicherung und keine Gerätesynchronisierung.</p>
           <h2>Auslieferung der Anwendung</h2>
           <p>Bei der Auslieferung über Cloudflare Pages verarbeitet der Hostingdienst technische Abrufdaten wie die IP-Adresse. Dokumente, Texterkennung und Exporte verarbeitet QS-Check im Browser. Es werden keine Analyse- oder Tracking-Dienste eingebunden.</p>

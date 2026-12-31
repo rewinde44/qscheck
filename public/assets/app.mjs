@@ -1,8 +1,8 @@
 import { createBackup, createStore, parseBackup } from "./storage.mjs";
 import { toleranceModule } from "./tolerance-module.mjs";
-import { inspectionModule, loadSamples, newSampleRoute, nextDeadline } from "./inspection-module.mjs";
+import { inspectionModule, loadSamples, newSampleRoute, sampleNote } from "./inspection-module.mjs";
 import { clearFiles, fileUsage, fromBase64, listFiles, putFile, toBase64 } from "./files.mjs";
-import { formatDate, summarize } from "./sample-data.mjs";
+import { summarize } from "./sample-data.mjs";
 import { extractorModule } from "./extractor-module.mjs";
 
 const modules = [toleranceModule, inspectionModule, extractorModule];
@@ -149,7 +149,7 @@ function summary() {
   const blocks = Array.isArray(data["extractor:draft"]) ? data["extractor:draft"].length : 0;
   const nominal = typeof data["tolerance:comparison"]?.nominal === "string" ? data["tolerance:comparison"].nominal.trim() : "";
   return {
-    samples, open, overdue: open.filter(item => item.summary.overdue).length, features, blocks, nominal, ...store.usage(),
+    samples, open, features, blocks, nominal, ...store.usage(),
   };
 }
 
@@ -157,7 +157,7 @@ function moduleMeta(id, info) {
   if (id === "toleranz") return info.nominal ? `Zuletzt: ${info.nominal} mm` : "Kein Entwurf";
   if (id === "erstbemusterung") {
     if (!info.samples.length) return "Noch keine Bemusterung";
-    return `${info.open.length} offen${info.overdue ? ` · ${info.overdue} überfällig` : ""} · ${info.samples.length - info.open.length} freigegeben`;
+    return `${info.open.length} in Arbeit · ${info.samples.length - info.open.length} vollständig`;
   }
   if (id === "pdf-extractor") return info.blocks ? `${plural(info.blocks, "Block", "Blöcke")} im Entwurf` : "Leeres Blatt";
   return "";
@@ -204,9 +204,9 @@ function renderHome() {
   });
   renderStats(view.querySelector("#stats"));
   const upcoming = view.querySelector("#upcoming");
-  const items = [...info.open].sort((left, right) => (left.sample.info.dueDate || "9999").localeCompare(right.sample.info.dueDate || "9999")).slice(0, 5);
+  const items = info.open.slice(0, 5);
   if (!items.length) {
-    upcoming.append(el("p", { class: "muted small empty-line", text: info.samples.length ? "Keine offenen Bemusterungen – alles abgeschlossen." : "Noch keine Bemusterung angelegt." }));
+    upcoming.append(el("p", { class: "muted small empty-line", text: info.samples.length ? "Für alle Bemusterungen sind die ausgewählten Nachweise erstellt." : "Noch keine Bemusterung angelegt." }));
   }
   for (const { sample, summary: result } of items) {
     const bar = el("span");
@@ -218,11 +218,11 @@ function renderHome() {
         el("span", { class: "sample-row-title", text: title }),
         el("span", { class: "sample-row-meta", text: [sample.info.supplier, sample.info.customer ? `Kunde: ${sample.info.customer}` : ""].filter(Boolean).join(" · ") })),
       el("span", { class: "sample-row-side" },
-        el("span", { class: `sample-row-due${result.overdue ? " overdue" : ""}`, text: nextDeadline(sample, result) }),
+        el("span", { class: "sample-row-due", text: sampleNote(sample) }),
         el("span", { class: "progress" }, bar)),
       icon("chevron")));
   }
-  if (info.open.length > items.length) upcoming.append(el("a", { class: "link-more", href: "#erstbemusterung", text: `Alle ${info.open.length} offenen Bemusterungen anzeigen` }));
+  if (info.open.length > items.length) upcoming.append(el("a", { class: "link-more", href: "#erstbemusterung", text: `Alle ${info.open.length} Bemusterungen in Arbeit anzeigen` }));
 }
 
 function renderPrivacy() {

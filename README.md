@@ -14,33 +14,29 @@ QS-Check ist eine statische Webanwendung. Alle Daten bleiben im Browser: keine K
 | Erstbemusterung | Kompletter Bemusterungsprozess als Vorgang – siehe unten |
 | PDF-Extractor | PDF-Text oder lokal erkannten Scantext (Deutsch/Englisch) markieren und in Tabellen, Textblöcke oder eine vorhandene Word-Datei übernehmen |
 
-## Erstbemusterung nach PPAP und VDA Band 2
+## Erstbemusterung: Nachweis-Toolbox nach PPAP und VDA Band 2
 
-QS-Check führt die Erstbemusterung vom Auftrag der Technik bis zur Serienfreigabe. Der Ablauf folgt der neuen QS-Organisation mit zwei Prüfpunkten, die Lücken abfangen, bevor sie die Vorlage aufhalten:
+Den Ablauf der Bemusterung steuert **Babtec**. QS-Check dient ausschließlich dazu, die Nachweise zu erstellen, die anschließend in Babtec hochgeladen und dort dokumentiert werden.
 
-| Schritt | Bahn | Inhalt |
+Je Bemusterung werden Teiledaten und die gestempelte Zeichnung einmal erfasst. Unter **Übersicht** wählst du Verfahren (PPAP Level 1–5 oder VDA 2 Stufe 1–3) und die Werkzeuge, mit denen du Nachweise erstellen möchtest; die Vorauswahl richtet sich nach den vorzulegenden Elementen der Stufe. Jedes ausgewählte Werkzeug erscheint als eigener Reiter und erstellt seine Nachweise einzeln:
+
+| Werkzeug | PPAP-Element / VDA 2 | Ausgabe |
 | --- | --- | --- |
-| Details klären – Auftrag ausfüllen | Technik | Teil, Zeichnung/Index, gestempelte Merkmale, Nachweisanforderung, Termine, Klärungspunkte |
-| **Prüfpunkt 1 – Auftrag vollständig?** | QS | Prüfliste; *nein* → mit Begründung zurück an die Technik |
-| Muster bestellen mit Nachweisliste | Technik | Nachweisliste (PDF/Excel), gestempelte Zeichnung, Merkmalliste zum Ausfüllen (Excel) |
-| Muster liefern mit allen Nachweisen | Lieferant | Eingang und Stückzahl erfassen, Messwerte aus der Excel-Liste übernehmen |
-| **Prüfpunkt 2 – Lieferung vollständig?** | QS | Muster und alle vorzulegenden Nachweise; *nein* → Nachforderung (PDF) mit neuer Frist |
-| Prüfen, vorlegen – Rückmeldetermin nennen | QS | Prüfbericht, Vorlagedeckblatt, Rückmeldetermin |
-| Entscheiden über die Freigabe | Kunde | erteilt / mit Auflagen / *nicht erteilt* → erneut prüfen und vorlegen |
-| Serie freigeben – Prüfplan anlegen | QS | Prüfplan Serie (Excel) als Vorlage für Babtec |
+| Deckblatt & Nachweisübersicht | 18 PSW, Deckblatt PPF-Bericht, Selbstbeurteilung | PDF, Excel |
+| Maßprüfung & gestempelte Zeichnung | 1 Zeichnung, 9 Maßprüfung | PDF, Excel, **Q-DAS (.dfq)**, Merkmalliste zum Ausfüllen (wieder einlesbar) |
+| Werkstoff- & Funktionsprüfung | 10 Werkstoff/Funktion, 12 Prüflabor | PDF, Excel |
+| Aussehen & Haptik (AAR) | 13 Aussehen | PDF |
+| Prozessfähigkeit | 11 Prozessfähigkeit (Pp/Ppk, Cp/Cpk, Diagramme) | PDF, Excel, **Q-DAS (.dfq)** |
+| Prüfmittel & Messsystemanalyse | 8 MSA (Verfahren 1, Cg/Cgk), 16 Prüfmittel | PDF, Excel |
+| Prozessablauf & Produktionslenkungsplan | 5 Prozessablauf, 7 Control Plan | PDF, Excel |
+| Musterkennzeichnung & Referenzmuster | 14 Muster, 15 Referenzmuster, VDA Kennzeichnung | Etiketten (PDF), Musterbegleitschein (PDF) |
+| Änderungen & Kundenanforderungen | 2 Änderungen, 3 techn. Freigabe, 17 kundenspez. Anforderungen | PDF |
 
-Jeder Schritt wird mit Datum und Person im Verlauf protokolliert; „Schritt zurück“ nimmt den letzten Schritt zurück.
+Zusammengehörige Elemente sind in einem Werkzeug zusammengefasst. Der **Bemusterungsbericht** fasst die PDF-Nachweise aller ausgewählten Werkzeuge in einer Datei zusammen. Nachweise aus anderen Systemen (FMEA, IMDS, Verpackung, Kapazität) werden nur mit Stand und Referenz erfasst und erscheinen in der Nachweisübersicht des Deckblatts. Dateinamen beginnen mit der Babtec-Vorgangsnummer.
 
-**PPAP / VDA 2:** Verfahren und Vorlagestufe (PPAP Level 1–5, VDA 2 Stufe 1–3) bestimmen die Vorgabe für 24 Nachweiselemente (die 18 PPAP-Elemente plus VDA-Ergänzungen wie IMDS, Kennzeichnung, Verpackung, Kapazität, Selbstbeurteilung) als *vorlegen*, *hinterlegen* oder *entfällt*. Die Vorgaben sind an die Regelwerke angelehnt und je Vorgang änderbar. Je Element werden Verantwortlicher, Termin, Eingang, Bewertung und „in Babtec angelegt“ verfolgt.
+Die Formulare sind inhaltlich an PSW/AAR (PPAP) bzw. Deckblatt PPF-Bericht (VDA 2) angelehnt, verwenden aber ein eigenes Layout. Welche Importe (Excel, Q-DAS) in Babtec eingerichtet sind, legt die Babtec-Administration fest; ohne Import werden die Dateien als Dokumente zum Vorgang abgelegt.
 
-**Babtec bleibt führend:** Alle Nachweise werden in Babtec angelegt. QS-Check erstellt ausschließlich PDF- und Excel-Dokumente, deren Dateinamen mit der Babtec-Vorgangsnummer beginnen:
-
-- PDF: Bemusterungsauftrag, Nachweisliste, Nachforderung, Prüfbericht, Vorlagedeckblatt (angelehnt an Deckblatt PPF-Bericht bzw. PSW, mit Feld für die Kundenentscheidung), gestempelte Zeichnung
-- Excel: Nachweisliste, Merkmalliste zum Ausfüllen für den Lieferanten (wird wieder eingelesen), Merkmalliste mit Messwerten, Prüfplan Serie
-
-Welche Importe in Babtec eingerichtet sind, legt die Babtec-Administration fest; ohne Import werden die Dateien als Dokumente zum Vorgang abgelegt.
-
-**Zusammenarbeit:** Da jede Person nur im eigenen Browser speichert, erstellt „Weitergeben“ eine Austauschdatei (`.qscheck.json`) mit Zeichnung und Ablauf. Technik bzw. QS öffnen sie über „Datei öffnen“; beim Öffnen wird der Stand verglichen und vor dem Ersetzen nachgefragt. Es gibt keine gleichzeitige Bearbeitung.
+**Zusammenarbeit:** Da jede Person nur im eigenen Browser speichert, erstellt „Weitergeben“ eine Austauschdatei (`.qscheck.json`) mit Zeichnung und allen Eingaben; beim Öffnen wird der Stand verglichen und vor dem Ersetzen nachgefragt. Es gibt keine gleichzeitige Bearbeitung.
 
 ## Oberfläche
 

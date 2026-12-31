@@ -1,9 +1,9 @@
 import {
   characteristicRows, drawingSuggestions, evaluateCharacteristic, exportBaseName, featureName, featureType, featureTypes,
-  inferFeatureType, measurementSeries, nextStampNumber, parseDrawingDimension, qdasPlan,
+  inferFeatureType, measurementSeries, nextStampNumber, parseDrawingDimension, qdasPlan, qdasSeries,
 } from "./inspection-data.mjs";
 import {
-  downloadExport, excelControlPlan, excelEvidenceList, excelPlan, excelSupplierSheet, readMeasurements,
+  downloadExport, excelCapability, excelControlPlan, excelMsa, excelOverview, excelPlan, excelSupplierSheet, excelTesting, readMeasurements,
 } from "./inspection-export.mjs";
 import { openDrawing, stampedPdf, stampPosition, stampRadius } from "./inspection-pdf.mjs";
 import { positionDivider, preparePdfCanvas } from "./pdf-workbench.mjs";
@@ -11,12 +11,15 @@ import { formatMillimeters, scale } from "./tolerance.mjs";
 import { standards } from "./tolerance-standards.mjs";
 import { deleteFiles, fromBase64, getFile, listFiles, putFile, toBase64 } from "./files.mjs";
 import {
-  advance, createSample, decisions, featureFindingTitle, fileBase, formatDate, formatNumber, gate1Checks, gate2Checks, inspectionChecks, lanes,
-  migrateLegacyDraft, newFinding, normalizeSample, owners, procedureLabel, procedures, reasons, receivedStates, requirements, resampleFrom,
-  resultStates, samplePrefix, specials, stages, summarize, today, unitOf,
+  appearanceAttributes, capabilityStudy, certificateTypes, createSample, elementList, externalStates, fileBase, formatNumber, markCreated,
+  migrateLegacyDraft, msaType1, normalizeSample, planTypes, procedureLabel, procedures, processKinds, ratings, reasons, resampleFrom, rowId,
+  samplePrefix, selectedTools, specials, summarize, targetQuantity, testKinds, toolMap, tools, unitOf,
 } from "./sample-data.mjs";
 import { packSample, unpackSample } from "./sample-share.mjs";
-import { coverSheet, evidenceRequest, inspectionReport, orderDocument } from "./sample-report.mjs";
+import {
+  appearanceReport, capabilityReport, colorDifference, controlPlan, controlPlanRows, coverDocument, dimensionReport, elementStatus, flowDiagram,
+  mergePdfs, msaReport, requirementsReport, resultLines, sampleLabels, sampleSheet, selfAssessmentQuestions, testingReport,
+} from "./sample-report.mjs";
 
 const svgNS = "http://www.w3.org/2000/svg";
 
@@ -871,22 +874,9 @@ function createWorkbench(root, ctx) {
 
 
 /* ======================================================================
-   Vorgänge: Liste, Detail mit Prozessschritten, Exporte
+   Bemusterungen: Liste, Übersicht mit Werkzeugauswahl, Nachweis-Werkzeuge
    ====================================================================== */
 
-const tabs = [
-  ["ablauf", "Ablauf"],
-  ["auftrag", "Auftrag"],
-  ["zeichnung", "Zeichnung & Merkmale"],
-  ["nachweise", "Nachweise"],
-  ["messwerte", "Messwerte"],
-  ["dokumente", "Dokumente"],
-];
-// Bereiche früherer Versionen führen zum passenden Reiter.
-const formerTabs = {
-  stammdaten: "auftrag", planung: "auftrag", abstimmung: "auftrag", abweichungen: "auftrag",
-  pruefumfang: "nachweise", entscheidung: "ablauf", uebergabe: "ablauf",
-};
 const icons = "./assets/icons.svg";
 
 function esc(value) {
@@ -901,18 +891,27 @@ function optionTags(entries, selected) {
   return entries.map(([key, label]) => `<option value="${esc(key)}"${key === selected ? " selected" : ""}>${esc(label)}</option>`).join("");
 }
 
-function formatBytes(bytes = 0) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString("de-DE", { maximumFractionDigits: 0 })} KB`;
-  return `${(bytes / 1024 / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;
-}
-
 const sampleKey = id => `${samplePrefix}${id}`;
 const drawingKey = id => `${samplePrefix}${id}:drawing`;
 const attachmentKey = (id, file) => `${samplePrefix}${id}:att:${file}`;
-const ownerList = `<datalist id="owner-list">${owners.map(owner => `<option value="${owner}"></option>`).join("")}</datalist>`;
-const laneOrder = ["Kunde", "Technik", "QS", "Lieferant"];
 const xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const baseTabs = [["uebersicht", "Übersicht"], ["teil", "Teil"], ["zeichnung", "Zeichnung & Merkmale"]];
+// Bereiche früherer Versionen führen zum passenden Reiter.
+const formerTabs = {
+  ablauf: "uebersicht", nachweise: "uebersicht", dokumente: "uebersicht", entscheidung: "uebersicht", uebergabe: "uebersicht", pruefumfang: "uebersicht",
+  auftrag: "teil", planung: "teil", stammdaten: "teil", abstimmung: "teil", abweichungen: "teil", messwerte: "dimensions",
+};
+const outputTool = Object.fromEntries(tools.flatMap(tool => tool.outputs.map(([kind]) => [kind, tool.key])));
+// Haupt-PDF je Werkzeug für den Bemusterungsbericht, in der Reihenfolge der Vorlage
+const bundleOrder = [["cover", ["cover-pdf"]], ["requirements", ["requirements-pdf"]], ["dimensions", ["dimensions-pdf"]], ["testing", ["testing-pdf"]],
+  ["appearance", ["appearance-pdf"]], ["capability", ["capability-pdf"]], ["msa", ["msa-pdf"]], ["controlplan", ["flow-pdf", "controlplan-pdf"]], ["samples", ["samples-pdf"]]];
+const toolIcons = { cover: "stamp", dimensions: "caliper", testing: "shield", appearance: "sun", capability: "spark", msa: "target", controlplan: "document", samples: "extract", requirements: "search" };
+const testTemplates = {
+  material: ["Chemische Zusammensetzung", "Zugfestigkeit Rm", "Streckgrenze Rp0,2", "Bruchdehnung A", "Härte", "Gefüge", "Schichtdicke"],
+  function: ["Funktionsprüfung", "Einbau-/Montageprüfung", "Dichtheitsprüfung", "Drehmoment / Kraft"],
+  reliability: ["Dauerlaufprüfung", "Lebensdauer / Zyklen", "Schwingprüfung"],
+  environment: ["Salzsprühnebelprüfung", "Klimawechseltest", "Temperaturbeständigkeit", "Medienbeständigkeit"],
+};
 
 /** All samples, newest first. Former per-drawing drafts are converted once. */
 export function loadSamples(store) {
@@ -937,19 +936,20 @@ function formatStamp(value) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
 }
 
-function addDays(days) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return today(date);
+/** Kurzinfo für Listen: Stand der Bearbeitung. */
+export function sampleNote(sample) {
+  return `Bearbeitet ${formatStamp(sample.updatedAt)}`;
 }
 
-/** Nächster Termin, der für den aktuellen Schritt zählt. */
-export function nextDeadline(sample, summary) {
-  if (summary.closed) return `Freigegeben ${formatDate(sample.flow.release.date)}`;
-  if (summary.overdueText) return summary.overdueText;
-  if (["request", "gate1", "order", "delivery", "gate2"].includes(summary.stage.key) && sample.info.sampleDue) return `Muster bis ${formatDate(sample.info.sampleDue)}`;
-  if (summary.stage.key === "decision" && summary.lastSubmission?.responseDue) return `Rückmeldung bis ${formatDate(summary.lastSubmission.responseDue)}`;
-  return sample.info.dueDate ? `Freigabe bis ${formatDate(sample.info.dueDate)}` : "Ohne Termin";
+function getPath(target, path) {
+  return path.split(".").reduce((value, key) => value?.[key], target);
+}
+
+function setPath(target, path, value) {
+  const keys = path.split(".");
+  const last = keys.pop();
+  const parent = keys.reduce((value, key) => (value[key] ??= {}), target);
+  parent[last] = value;
 }
 
 async function downloadStored(key, fallbackName) {
@@ -958,7 +958,7 @@ async function downloadStored(key, fallbackName) {
   downloadExport(record.data, record.name || fallbackName, record.type || "application/octet-stream");
 }
 
-/* ---------- Austausch zwischen Technik und QS ---------- */
+/* ---------- Austausch ---------- */
 
 async function shareSample(sample, ctx) {
   const prefix = `${sampleKey(sample.id)}:`;
@@ -970,7 +970,7 @@ async function shareSample(sample, ctx) {
     ctx.toast("Die Zeichnung konnte nicht gelesen werden – die Datei enthält nur die Eingaben.", "error");
   }
   downloadExport(JSON.stringify(packSample(sample, files)), `${exportBaseName(fileBase(sample))}.qscheck.json`, "application/json");
-  ctx.toast("Austauschdatei erstellt. Per E-Mail oder Laufwerk an Technik bzw. QS weitergeben.", "ok");
+  ctx.toast("Austauschdatei erstellt – z. B. an Technik, Labor oder Kollegen weitergeben.", "ok");
 }
 
 /** Opens an exchange file; returns the stored sample or null if the user kept the local version. */
@@ -996,21 +996,20 @@ async function importSample(file, store) {
 function mountList(root, store, ctx) {
   const samples = loadSamples(store);
   const summaries = new Map(samples.map(sample => [sample.id, summarize(sample)]));
-  let filter = ["open", "closed", "all"].includes(store.read("ui:samples-filter")) ? store.read("ui:samples-filter") : "open";
+  let filter = ["open", "closed", "all"].includes(store.read("ui:samples-filter")) ? store.read("ui:samples-filter") : "all";
   ctx.setCrumbs([{ label: "Erstbemusterung" }]);
-  const open = samples.filter(sample => !summaries.get(sample.id).closed);
-  const atLane = lane => open.filter(sample => summaries.get(sample.id).stage.lane === lane).length;
+  const all = [...summaries.values()];
   const kpis = [
-    ["Bei Technik", atLane("Technik"), "violet"], ["Bei QS", atLane("QS"), "accent"], ["Beim Lieferanten", atLane("Lieferant"), "teal"],
-    ["Beim Kunden", atLane("Kunde"), "warn"], ["Überfällig", open.filter(sample => summaries.get(sample.id).overdue).length, "danger"],
+    ["Bemusterungen", samples.length, "accent"], ["In Arbeit", all.filter(item => !item.closed).length, "violet"],
+    ["Vollständig erstellt", all.filter(item => item.closed).length, "teal"], ["Nachweise erstellt", all.reduce((sum, item) => sum + item.done.length, 0), "warn"],
   ];
   root.innerHTML = `
     <section class="page samples" aria-labelledby="samples-title">
       <div class="hero">
         <div>
-          <p class="eyebrow">Erstbemusterung · PPAP / VDA 2</p>
-          <h1 id="samples-title">Bemusterungen</h1>
-          <p class="page-intro">Vom Auftrag der Technik über zwei Prüfpunkte, Lieferung und Prüfung bis zur Freigabe durch den Kunden und zur Serienfreigabe. Nachweise legst du weiterhin in Babtec an – QS-Check erstellt die PDF- und Excel-Dokumente dafür.</p>
+          <p class="eyebrow">Nachweis-Toolbox · PPAP / VDA 2</p>
+          <h1 id="samples-title">Bemusterungsnachweise</h1>
+          <p class="page-intro">Wähle für ein Teil die Nachweise aus, die du brauchst, und erstelle sie einzeln als PDF, Excel oder Q-DAS – zum Hochladen und Dokumentieren in Babtec. Den Ablauf der Bemusterung steuert Babtec.</p>
         </div>
         <div class="hero-actions">
           <button class="btn primary large" type="button" data-new>${icon("plus")}Neue Bemusterung</button>
@@ -1020,7 +1019,7 @@ function mountList(root, store, ctx) {
       <dl class="kpi-row">${kpis.map(([label, value, tone]) => `<div class="kpi ${tone}"><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
       <div class="list-toolbar">
         <div class="seg" role="radiogroup" aria-label="Filter">
-          ${[["open", "Offen"], ["closed", "Freigegeben"], ["all", "Alle"]].map(([key, label]) =>
+          ${[["all", "Alle"], ["open", "In Arbeit"], ["closed", "Vollständig"]].map(([key, label]) =>
             `<button type="button" role="radio" data-filter="${key}" aria-checked="${key === filter}">${label}</button>`).join("")}
         </div>
         <label class="search-field">${icon("search")}<span class="sr-only">Suchen</span>
@@ -1039,14 +1038,11 @@ function mountList(root, store, ctx) {
       if (filter === "closed" && !summary.closed) return false;
       if (!query) return true;
       return [sample.number, sample.info.babtecNo, sample.meta.part, sample.meta.description, sample.meta.drawing, sample.info.supplier,
-        sample.info.customer, sample.info.engineer, sample.info.inspector].some(value => value?.toLocaleLowerCase("de-DE").includes(query));
-    }).sort((left, right) => {
-      if (filter !== "open") return 0;
-      return summaries.get(right.id).overdue - summaries.get(left.id).overdue || (left.info.dueDate || "9999").localeCompare(right.info.dueDate || "9999");
+        sample.info.customer].some(value => value?.toLocaleLowerCase("de-DE").includes(query));
     });
     if (!visible.length) {
       list.innerHTML = `<div class="empty-state">${icon("stamp")}<strong>${samples.length ? "Keine passenden Bemusterungen" : "Noch keine Bemusterung angelegt"}</strong>
-        <span>${samples.length ? "Filter oder Suche anpassen." : "Die Technik legt den Bemusterungsauftrag an und übergibt ihn an die QS – oder öffne eine Austauschdatei, die dir jemand geschickt hat."}</span>
+        <span>${samples.length ? "Filter oder Suche anpassen." : "Lege eine Bemusterung an, trage die Teiledaten ein und wähle die Nachweise, die du erstellen möchtest."}</span>
         ${samples.length ? "" : `<button class="btn primary" type="button" data-new>${icon("plus")}Neue Bemusterung</button>`}</div>`;
       return;
     }
@@ -1056,17 +1052,17 @@ function mountList(root, store, ctx) {
         <span class="sample-row-main">
           <span class="sample-row-number">${esc(sample.info.babtecNo ? `Babtec ${sample.info.babtecNo}` : sample.number)}<span class="badge ${summary.status.tone}">${esc(summary.status.label)}</span></span>
           <span class="sample-row-title">${esc(sampleTitle(sample))}</span>
-          <span class="sample-row-meta">${esc([sample.info.supplier, procedures[sample.info.standard].short, sample.info.customer ? `Kunde: ${sample.info.customer}` : ""].filter(Boolean).join(" · "))}</span>
+          <span class="sample-row-meta">${esc([sample.info.supplier, procedureLabel(sample.info).split(" – ")[0], sample.info.customer ? `Kunde: ${sample.info.customer}` : ""].filter(Boolean).join(" · "))}</span>
         </span>
         <span class="sample-row-side">
-          <span class="sample-row-due${summary.overdue ? " overdue" : ""}">${esc(nextDeadline(sample, summary))}</span>
-          <span class="progress" title="Schritt ${Math.min(summary.stageIndex + 1, stages.length)} von ${stages.length}"><span style-width="${summary.progress}"></span></span>
-          <span class="sample-row-count">${summary.features.length} Merkmale · ${summary.missing.length ? `${summary.missing.length} Nachweise offen` : "Nachweise vollständig"}${summary.failed.length ? ` · <b class="danger-text">${summary.failed.length} n.i.O.</b>` : ""}</span>
+          <span class="sample-row-due">${esc(sampleNote(sample))}</span>
+          <span class="progress" title="${summary.done.length} von ${summary.selected.length} Nachweisen erstellt"><span data-width="${summary.progress}"></span></span>
+          <span class="sample-row-count">${summary.features.length} Merkmale${summary.failed.length ? ` · <b class="danger-text">${summary.failed.length} n.i.O.</b>` : ""}</span>
         </span>
         ${icon("chevron")}
       </a>`;
     }).join("");
-    list.querySelectorAll("[style-width]").forEach(bar => { bar.style.width = `${bar.getAttribute("style-width")}%`; });
+    list.querySelectorAll("[data-width]").forEach(bar => { bar.style.width = `${bar.dataset.width}%`; });
   }
 
   root.addEventListener("click", event => {
@@ -1087,7 +1083,7 @@ function mountList(root, store, ctx) {
       const sample = await importSample(file, store);
       if (!sample) return;
       ctx.toast(`${sample.number} geöffnet (Stand ${formatStamp(sample.updatedAt)}).`, "ok");
-      location.hash = `#erstbemusterung/${sample.id}/ablauf`;
+      location.hash = `#erstbemusterung/${sample.id}/uebersicht`;
     } catch (error) {
       ctx.toast(error.message, "error");
     }
@@ -1107,11 +1103,12 @@ function mountDetail(root, store, ctx, id, initialTab) {
     return undefined;
   }
   const sample = normalizeSample(stored);
+  const allTabs = [...baseTabs, ...tools.map(tool => [tool.key, tool.tab])];
   const requested = formerTabs[initialTab] ?? initialTab;
-  let tab = tabs.some(([key]) => key === requested) ? requested : "ablauf";
+  let tab = allTabs.some(([key]) => key === requested) ? requested : "uebersicht";
   let workbench, headerFrame, disposed = false;
-  let evidenceFilter = store.read("ui:evidence-filter") === "all" ? "all" : "required";
   const panels = new Map();
+  const live = new Map();
 
   root.innerHTML = `
     <section class="sample-detail" aria-labelledby="sample-title">
@@ -1124,18 +1121,13 @@ function mountDetail(root, store, ctx, id, initialTab) {
         <div class="sample-head-side">
           <span class="badge" id="sample-status"></span>
           <span class="progress large"><span id="sample-progress"></span></span>
-          <span class="small muted" id="sample-progress-text"></span>
-          <button class="btn small" type="button" data-share title="Austauschdatei mit Zeichnung für Technik bzw. QS erstellen">${icon("download")}Weitergeben</button>
+          <button class="btn small" type="button" data-share title="Austauschdatei mit Zeichnung und allen Eingaben erstellen">${icon("download")}Weitergeben</button>
         </div>
       </header>
-      <nav class="steps" role="tablist" aria-label="Bereiche">
-        ${tabs.map(([key, label], index) => `<button type="button" role="tab" class="step" id="tab-${key}" data-tab="${key}" aria-controls="panel-${key}">
-          <span class="step-index">${index + 1}</span><span class="step-label">${label}</span><span class="step-count" data-count="${key}"></span></button>`).join("")}
-      </nav>
-      <p class="sample-banner" id="sample-banner" hidden></p>
-      ${tabs.map(([key]) => `<div class="step-panel" role="tabpanel" id="panel-${key}" aria-labelledby="tab-${key}" hidden></div>`).join("")}
+      <nav class="steps" role="tablist" aria-label="Bereiche"></nav>
+      ${allTabs.map(([key]) => `<div class="step-panel" role="tabpanel" id="panel-${key}" aria-labelledby="tab-${key}" hidden></div>`).join("")}
     </section>`;
-  tabs.forEach(([key]) => panels.set(key, root.querySelector(`#panel-${key}`)));
+  allTabs.forEach(([key]) => panels.set(key, root.querySelector(`#panel-${key}`)));
 
   function persist() {
     sample.updatedAt = new Date().toISOString();
@@ -1144,8 +1136,15 @@ function mountDetail(root, store, ctx, id, initialTab) {
     headerFrame = requestAnimationFrame(updateHeader);
   }
 
-  function locked() {
-    return Boolean(sample.flow.release.date);
+  function visibleTabs() {
+    const selected = selectedTools(sample).map(tool => tool.key);
+    return allTabs.filter(([key]) => baseTabs.some(([base]) => base === key) || selected.includes(key) || key === tab);
+  }
+
+  function renderNav() {
+    const nav = root.querySelector(".steps");
+    nav.innerHTML = visibleTabs().map(([key, label], index) => `<button type="button" role="tab" class="step${index >= baseTabs.length ? " tool-step" : ""}" id="tab-${key}" data-tab="${key}" aria-controls="panel-${key}" aria-selected="${key === tab}" tabindex="${key === tab ? 0 : -1}">
+      <span class="step-index">${index < baseTabs.length ? index + 1 : icon(toolIcons[key])}</span><span class="step-label">${esc(label)}</span><span class="step-count" data-count="${key}"></span></button>`).join("");
   }
 
   function updateHeader() {
@@ -1153,33 +1152,19 @@ function mountDetail(root, store, ctx, id, initialTab) {
     const summary = summarize(sample);
     root.querySelector(".sample-number").textContent = sample.info.babtecNo ? `Babtec ${sample.info.babtecNo}` : sample.number;
     root.querySelector(".sample-name").textContent = sampleTitle(sample);
-    root.querySelector(".sample-sub").textContent = [sample.info.supplier, procedureLabel(sample.info), nextDeadline(sample, summary)].filter(Boolean).join(" · ");
+    root.querySelector(".sample-sub").textContent = [sample.info.supplier, procedureLabel(sample.info)].filter(Boolean).join(" · ");
     const badge = root.querySelector("#sample-status");
-    badge.className = `badge ${summary.overdue ? "danger" : summary.status.tone}`;
-    badge.textContent = summary.overdue ? `${summary.status.label} · ${summary.overdueText}` : summary.status.label;
+    badge.className = `badge ${summary.status.tone}`;
+    badge.textContent = summary.status.label;
     root.querySelector("#sample-progress").style.width = `${summary.progress}%`;
-    root.querySelector("#sample-progress-text").textContent = summary.closed ? "Abgeschlossen" : `Schritt ${summary.stageIndex + 1} von ${stages.length}`;
-    const counts = {
-      ablauf: summary.closed ? "" : summary.stage.lane,
-      zeichnung: summary.features.length || "",
-      nachweise: summary.missing.length ? `${summary.missing.length} offen` : "",
-      auftrag: summary.openFindings.length ? `${summary.openFindings.length} Klärung` : "",
-      messwerte: summary.failed.length ? `${summary.failed.length} n.i.O.` : summary.features.length ? `${summary.passed.length}/${summary.features.length}` : "",
-    };
+    const counts = { zeichnung: summary.features.length || "", dimensions: summary.failed.length ? `${summary.failed.length} n.i.O.` : "" };
+    for (const tool of tools) if (sample.created[tool.key] && !counts[tool.key]) counts[tool.key] = "✓";
     root.querySelectorAll("[data-count]").forEach(node => {
       const value = counts[node.dataset.count] ?? "";
       node.textContent = value;
       node.hidden = value === "";
-      node.classList.toggle("alert", node.dataset.count === "messwerte" && summary.failed.length > 0);
+      node.classList.toggle("alert", node.dataset.count === "dimensions" && summary.failed.length > 0);
     });
-    const banner = root.querySelector("#sample-banner");
-    banner.hidden = !locked();
-    if (locked()) {
-      banner.className = "sample-banner ok";
-      banner.textContent = `Serie am ${formatDate(sample.flow.release.date)}${sample.flow.release.by ? ` von ${sample.flow.release.by}` : ""} freigegeben. Zum Bearbeiten unter „Ablauf“ wieder öffnen.`;
-    }
-    for (const [key, panel] of panels) if (key !== "ablauf" && key !== "zeichnung" && key !== "dokumente") panel.inert = locked();
-    workbench?.setLocked(locked());
     ctx.setCrumbs([{ label: "Erstbemusterung", href: "#erstbemusterung" },
       { label: `${sample.info.babtecNo || sample.number}${sample.meta.part ? ` · ${sample.meta.part}` : ""}` }]);
   }
@@ -1187,11 +1172,7 @@ function mountDetail(root, store, ctx, id, initialTab) {
   function show(key, { focus = false } = {}) {
     tab = key;
     history.replaceState(null, "", `#erstbemusterung/${sample.id}/${key}`);
-    root.querySelectorAll("[data-tab]").forEach(button => {
-      const active = button.dataset.tab === key;
-      button.setAttribute("aria-selected", String(active));
-      button.tabIndex = active ? 0 : -1;
-    });
+    renderNav();
     for (const [name, panel] of panels) panel.hidden = name !== key;
     const panel = panels.get(key);
     if (key === "zeichnung") {
@@ -1202,460 +1183,195 @@ function mountDetail(root, store, ctx, id, initialTab) {
           readDrawing: () => getFile(drawingKey(sample.id)),
           storeDrawing: (bytes, name) => putFile(drawingKey(sample.id), { name, type: "application/pdf", data: bytes }),
         });
-        workbench.setLocked(locked());
       } else {
         workbench.refresh();
         workbench.resize();
       }
     } else {
+      live.delete(key);
       renderers[key](panel);
     }
-    root.querySelector(`[data-tab="${key}"]`).scrollIntoView({ block: "nearest", inline: "nearest" });
-    if (focus) root.querySelector(`[data-tab="${key}"]`).focus();
+    root.querySelector(`[data-tab="${key}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (focus) root.querySelector(`[data-tab="${key}"]`)?.focus();
     updateHeader();
   }
 
-  const checklist = items => `<ul class="checklist">${items.map(item => `<li class="${item.ok ? "ok" : "missing"}">
-      <span class="check-mark" aria-hidden="true">${item.ok ? "✓" : "!"}</span><span>${esc(item.text)}</span>
-      ${item.ok || !item.tab ? "" : `<button class="btn small" type="button" data-goto="${item.tab}">Öffnen</button>`}</li>`).join("")}</ul>`;
-  const docButton = (kind, text, primary = false) => `<button class="btn${primary ? " primary" : ""}" type="button" data-export="${kind}">${icon(kind.endsWith("xlsx") ? "extract" : "document")}${text}</button>`;
-  const field = (name, text, value = "", attributes = "") => `<label class="field"><span>${text}</span><input data-flow="${name}" value="${esc(value)}" autocomplete="off" ${attributes}></label>`;
+  /* ----- Bausteine ----- */
+  const field = (label, path, { type = "text", options, attrs = "", span = false, placeholder = "", list } = {}) => {
+    const value = getPath(sample, path) ?? "";
+    const cls = `field${span ? " span-2" : ""}`;
+    if (type === "select") return `<label class="${cls}"><span>${label}</span><select data-bind="${path}">${optionTags(options, value)}</select></label>`;
+    if (type === "textarea") return `<label class="${cls}"><span>${label}</span><textarea data-bind="${path}" rows="${attrs || 2}" maxlength="4000" placeholder="${esc(placeholder)}">${esc(value)}</textarea></label>`;
+    if (type === "checkbox") return `<label class="field check-field${span ? " span-2" : ""}"><input type="checkbox" data-bind="${path}" ${value ? "checked" : ""}><span>${label}</span></label>`;
+    return `<label class="${cls}"><span>${label}</span><input type="${type}" data-bind="${path}" value="${esc(value)}" autocomplete="off" placeholder="${esc(placeholder)}" ${list ? `list="${list}"` : ""} ${attrs}></label>`;
+  };
+  const outputs = (toolKey, { compact = false } = {}) => {
+    const tool = toolMap[toolKey];
+    const created = sample.created[toolKey];
+    return `<div class="output-bar${compact ? " compact" : ""}">
+      ${compact ? "" : `<div class="output-head"><strong>Nachweise erstellen</strong><span class="hint">${created ? `Zuletzt erstellt ${esc(formatStamp(created))} – danach in Babtec hochladen.` : "Als Datei herunterladen und in Babtec hochladen."}</span></div>`}
+      <div class="output-buttons">${tool.outputs.map(([kind, text], index) => `<button class="btn${index === 0 && !compact ? " primary" : ""}${compact ? " small" : ""}" type="button" data-export="${kind}">${icon(kind.endsWith("pdf") ? "document" : kind.endsWith("dfq") ? "database" : "extract")}${text}</button>`).join("")}</div>
+    </div>`;
+  };
+  const rowHead = (title, path) => `<div class="row-card-head"><strong>${esc(title)}</strong><button class="icon-btn" type="button" data-remove="${path}" aria-label="${esc(title)} entfernen">${icon("trash")}</button></div>`;
+  const ratingSelect = path => field("Bewertung", path, { type: "select", options: ratings });
+  const needFeatures = `<div class="empty-state">${icon("caliper")}<strong>Noch keine Merkmale</strong>
+    <span>Stemple zuerst die Merkmale auf der Zeichnung.</span><button class="btn primary" type="button" data-goto="zeichnung">Zur Zeichnung</button></div>`;
+  const intro = (toolKey, extra = "") => {
+    const tool = toolMap[toolKey];
+    const elements = elementList(sample.info).filter(item => item.tool === toolKey);
+    return `<section class="card tool-intro">
+      <div><h2>${icon(toolIcons[toolKey])}${esc(tool.title)}</h2><p class="hint">${esc(tool.text)}</p>
+      <p class="element-tags">${elements.map(item => `<span class="badge ${item.req === "V" ? "accent" : item.req === "H" ? "violet" : "muted"}" title="${esc(item.hint)}">${item.ppapNo ? `PPAP ${item.ppapNo} · ` : ""}${esc(item.label)} · ${({ V: "vorlegen", H: "hinterlegen", "-": "entfällt" })[item.req]}</span>`).join("")}</p>${extra}</div>
+      ${outputs(toolKey)}
+    </section>`;
+  };
 
-  /* ----- 1 Ablauf ----- */
-  function renderFlow(panel) {
+  /* ----- Übersicht ----- */
+  function renderOverview(panel) {
     const summary = summarize(sample);
-    const flow = sample.flow;
-    const last = summary.lastSubmission;
-    const returns = key => flow.events.filter(event => event.stage === key && /zurück an Technik|Nachforderung/.test(event.text)).length;
-    const meta = {
-      request: flow.requested ? `übergeben ${formatDate(flow.requested)}` : "",
-      gate1: flow.gate1.date ? `ja · ${formatDate(flow.gate1.date)}${flow.gate1.by ? ` · ${flow.gate1.by}` : ""}` : returns("gate1") ? `${returns("gate1")}× zurück an Technik` : "",
-      order: flow.order.date ? `bestellt ${formatDate(flow.order.date)}${flow.order.number ? ` · ${flow.order.number}` : ""}` : "",
-      delivery: flow.delivery.date ? `eingegangen ${formatDate(flow.delivery.date)}` : sample.info.sampleDue ? `bis ${formatDate(sample.info.sampleDue)}` : "",
-      gate2: flow.gate2.date ? `ja · ${formatDate(flow.gate2.date)}` : returns("gate2") ? `${returns("gate2")}× nachgefordert` : "",
-      inspection: last ? `${flow.submissions.length}. Vorlage ${formatDate(last.date)}` : "",
-      decision: last?.decision ? `${decisions[last.decision].label} · ${formatDate(last.decisionDate)}` : last ? `Rückmeldung bis ${formatDate(last.responseDue)}` : "",
-      release: flow.release.date ? `freigegeben ${formatDate(flow.release.date)}` : "",
-    };
-    panel.innerHTML = `${ownerList}
-      <section class="card flow-board" aria-label="Ablauf der Erstbemusterung">
-        <div class="flow-lanes" aria-hidden="true">${laneOrder.map(lane => `<span class="lane-${lane}">${lane}</span>`).join("")}</div>
-        <ol class="flow-steps">${stages.map((stage, index) => {
-          const state = index < summary.stageIndex ? "done" : index === summary.stageIndex ? "current" : "todo";
-          return `<li class="flow-step lane-${stage.lane} ${state}${stage.gate ? " gate" : ""}" data-lane="${laneOrder.indexOf(stage.lane) + 1}" data-row="${index + 1}">
-            <span class="lane-tag">${stage.lane}</span>
-            <strong>${esc(stage.title)}</strong><span class="flow-sub">${esc(stage.sub)}</span>
-            <span class="flow-meta">${esc(meta[stage.key])}</span></li>`;
-        }).join("")}</ol>
-      </section>
-      <section class="card flow-action" id="flow-action">${actionCard(summary)}</section>
+    const elements = elementList(sample.info);
+    const selected = new Set(summary.selected.map(tool => tool.key));
+    const external = elements.filter(item => !item.tool);
+    panel.innerHTML = `
       <section class="card">
-        <h2>${icon("info")}Verlauf</h2>
-        ${flow.events.length ? `<ol class="event-list">${[...flow.events].reverse().map(event => `<li><time>${esc(formatStamp(event.at))}</time>
-          <span class="badge ${lanes[stages.find(item => item.key === event.stage)?.lane ?? "QS"].tone}">${esc(stages.find(item => item.key === event.stage)?.title ?? "")}</span>
-          <span>${esc(event.text)}${event.by ? ` <span class="muted">– ${esc(event.by)}</span>` : ""}</span></li>`).join("")}</ol>`
-          : `<p class="hint">Noch keine Schritte erledigt.</p>`}
+        <h2>${icon("stamp")}Verfahren und Vorlagestufe</h2>
+        <div class="form-grid">
+          ${field("Verfahren", "info.standard", { type: "select", options: Object.entries(procedures).map(([key, item]) => [key, item.label]) })}
+          ${field("Vorlagestufe", "info.level", { type: "select", options: procedures[sample.info.standard].levels })}
+        </div>
+        <p class="hint">Die Stufe zeigt, welche Nachweise nach ${esc(procedures[sample.info.standard].label)} vorzulegen (V) oder beim Lieferanten zu hinterlegen (H) sind. Welche du hier erstellst, entscheidest du selbst – ausgewählte Nachweise erscheinen als eigene Reiter.</p>
+        <div class="button-row">
+          ${sample.toolSelection ? `<button class="btn small" type="button" data-reset-selection>Auswahl nach Vorlagestufe</button>` : ""}
+          <button class="btn small" type="button" data-select-all>Alle auswählen</button>
+        </div>
+      </section>
+      <div class="tool-grid">${tools.map(tool => {
+        const covered = elements.filter(item => item.tool === tool.key);
+        const created = sample.created[tool.key];
+        return `<article class="card tool-card${selected.has(tool.key) ? " selected" : ""}" data-tool="${tool.key}">
+          <div class="tool-card-head">
+            <label class="tool-check"><input type="checkbox" data-select="${tool.key}" ${selected.has(tool.key) ? "checked" : ""}><span class="sr-only">${esc(tool.title)} auswählen</span></label>
+            <span class="tool-icon">${icon(toolIcons[tool.key])}</span>
+            <div><h3>${esc(tool.title)}</h3>
+              <p class="element-tags">${covered.map(item => `<span class="badge ${item.req === "V" ? "accent" : item.req === "H" ? "violet" : "muted"}" title="${esc(item.label)}: ${({ V: "vorlegen", H: "hinterlegen", "-": "entfällt" })[item.req]}">${item.ppapNo ? `${item.ppapNo} ` : ""}${esc(item.label.replace(/ \/ .*$/, "").replace(/-$/, "muster"))} ${item.req === "-" ? "–" : item.req}</span>`).join("")}</p></div>
+          </div>
+          <p class="hint">${esc(tool.text)}</p>
+          <div class="tool-card-foot">
+            <span class="tool-state ${created ? "ok" : ""}">${created ? `✓ erstellt ${esc(formatStamp(created))}` : "noch nicht erstellt"}</span>
+            <button class="btn small" type="button" data-goto="${tool.key}">Öffnen ${icon("arrow")}</button>
+          </div>
+        </article>`;
+      }).join("")}</div>
+      <section class="card bundle-card">
+        <div><h2>${icon("document")}Bemusterungsbericht</h2>
+          <p class="hint">Fasst die PDF-Nachweise aller ausgewählten Werkzeuge in einer Datei zusammen (${summary.selected.length ? summary.selected.map(tool => esc(tool.tab)).join(", ") : "keine Auswahl"}). Einzelne Nachweise erstellst du im jeweiligen Reiter.</p></div>
+        <button class="btn primary" type="button" data-bundle ${summary.selected.length ? "" : "disabled"}>${icon("download")}Bemusterungsbericht (PDF)</button>
+      </section>
+      <section class="card">
+        <h2>${icon("database")}Nachweise aus anderen Systemen</h2>
+        <p class="hint">Diese Nachweise entstehen nicht in QS-Check (z. B. FMEA-Software, IMDS). Den Stand trägst du hier ein; er erscheint in der Nachweisübersicht des Deckblatts.</p>
+        <div class="external-list">${external.map(item => `
+          <div class="external-row${item.req === "-" ? " muted-row" : ""}">
+            <div><strong>${esc(item.label)}</strong><span class="hint">${item.ppapNo ? `PPAP ${item.ppapNo} · ` : ""}${({ V: "vorlegen", H: "hinterlegen", "-": "entfällt" })[item.req]} · ${esc(item.hint)}</span></div>
+            ${field("Stand", `external.${item.key}.status`, { type: "select", options: externalStates })}
+            ${field("Dokument / Referenz", `external.${item.key}.ref`, { placeholder: "z. B. Babtec-Dokument, IMDS-ID" })}
+          </div>`).join("")}</div>
       </section>`;
-    panel.querySelectorAll(".flow-step").forEach(step => {
-      step.style.gridColumn = step.dataset.lane;
-      step.style.gridRow = step.dataset.row;
-    });
-    panel.onclick = event => {
-      const button = event.target.closest("[data-advance]");
-      if (button) return runAction(panel, button.dataset.advance);
-      if (event.target.closest("[data-resample]")) {
-        const next = resampleFrom(sample, loadSamples(store));
-        store.write(sampleKey(next.id), next);
-        copyDrawing(sample.id, next.id).finally(() => { location.hash = `#erstbemusterung/${next.id}/auftrag`; });
-      }
-    };
-    panel.oninput = ({ target }) => {
-      if (target.dataset.info) {
-        sample.info[target.dataset.info] = target.value;
+    live.set("uebersicht", path => {
+      if (path === "info.standard") {
+        sample.info.level = procedures[sample.info.standard].defaultLevel;
         persist();
       }
-    };
-  }
-
-  function actionCard(summary) {
-    const flow = sample.flow;
-    const stage = summary.stage;
-    const last = summary.lastSubmission;
-    const qs = sample.info.inspector;
-    const back = `<button class="btn small subtle" type="button" data-advance="back">${icon("back")}Schritt zurück</button>`;
-    const head = (text, hint) => `<div class="flow-action-head"><span class="badge ${lanes[stage.lane]?.tone ?? "ok"}">${stage.lane}</span>
-      <h2>${esc(text)}</h2></div>${hint ? `<p class="hint">${hint}</p>` : ""}`;
-    const babtec = text => `<p class="note babtec">${icon("database")}<span><b>Babtec:</b> ${text}</span></p>`;
-    switch (stage.key) {
-      case "request": {
-        const checks = gate1Checks(sample, summary);
-        return `${head("Details klären – Auftrag ausfüllen", "Die Technik füllt den Bemusterungsauftrag aus: Teil und Zeichnung, gestempelte Merkmale, Nachweisanforderung, Termine. Offene Fragen gehören in die Klärungspunkte.")}
-          ${checklist(checks)}
-          <div class="form-grid">${field("by", "Übergeben durch (Technik)", sample.info.engineer, 'maxlength="60"')}</div>
-          <div class="button-row">
-            <button class="btn primary" type="button" data-advance="request">${icon("arrow")}An QS übergeben (Prüfpunkt 1)</button>
-            ${docButton("order", "Bemusterungsauftrag (PDF)")}
-            <button class="btn" type="button" data-share>${icon("download")}Austauschdatei für QS</button>
-          </div>
-          ${checks.some(item => !item.ok) ? `<p class="hint">${checks.filter(item => !item.ok).length} Punkt(e) fehlen noch – QS wird den Auftrag sonst zurückgeben.</p>` : ""}`;
-      }
-      case "gate1": {
-        const checks = gate1Checks(sample, summary);
-        const missing = checks.filter(item => !item.ok).map(item => `– ${item.text}`).join("\n");
-        return `${head("Prüfpunkt 1 – Auftrag vollständig?", "QS prüft den Auftrag, bevor Muster bestellt werden. Fehlt etwas, geht er mit Begründung zurück an die Technik.")}
-          ${checklist(checks)}
-          <div class="form-grid">
-            ${field("by", "Geprüft durch (QS)", qs, 'maxlength="60"')}
-            <label class="field span-2"><span>Bemerkung / was fehlt</span><textarea data-flow="note" rows="3" maxlength="2000">${esc(missing)}</textarea></label>
-          </div>
-          <div class="button-row">
-            <button class="btn primary" type="button" data-advance="gate1-pass">${icon("shield")}Ja – Auftrag vollständig</button>
-            <button class="btn danger-outline" type="button" data-advance="gate1-fail">${icon("back")}Nein – zurück an Technik</button>
-            ${docButton("order", "Bemusterungsauftrag (PDF)")} ${back}
-          </div>`;
-      }
-      case "order":
-        return `${head("Muster bestellen – mit Nachweisliste", "Die Technik bestellt die Muster und schickt dem Lieferanten Nachweisliste, gestempelte Zeichnung und Merkmalliste zum Ausfüllen.")}
-          <div class="doc-row">${docButton("request-pdf", "Nachweisliste (PDF)", true)}${docButton("request-xlsx", "Nachweisliste (Excel)")}
-            ${docButton("drawing", "Gestempelte Zeichnung (PDF)")}${docButton("supplier-xlsx", "Merkmalliste zum Ausfüllen (Excel)")}</div>
-          <div class="form-grid">
-            ${field("date", "Bestellt am", today(), 'type="date"')}
-            ${field("number", "Bestell- / Abrufnummer", flow.order.number, 'maxlength="40"')}
-            <label class="field"><span>Muster bis</span><input type="date" data-info="sampleDue" value="${esc(sample.info.sampleDue)}"></label>
-            ${field("by", "Bestellt durch", sample.info.engineer, 'maxlength="60"')}
-          </div>
-          <div class="button-row"><button class="btn primary" type="button" data-advance="order">${icon("arrow")}Muster bestellt</button> ${back}</div>`;
-      case "delivery":
-        return `${head("Muster liefern – mit allen Nachweisen", `Der Lieferant liefert ${summary.quantity} Muster mit den geforderten Nachweisen${sample.info.sampleDue ? ` bis ${formatDate(sample.info.sampleDue)}` : ""}.`)}
-          ${summary.overdueText ? `<p class="note warn">${icon("info")}<span>${esc(summary.overdueText)}</span></p>` : ""}
-          <div class="form-grid">
-            ${field("date", "Eingegangen am", today(), 'type="date"')}
-            ${field("quantity", "Gelieferte Muster (Stück)", String(summary.quantity), 'type="number" min="0" inputmode="numeric"')}
-            <label class="field span-2"><span>Lieferschein / Bemerkung</span><input data-flow="note" maxlength="500"></label>
-          </div>
-          <p class="hint">Eingegangene Nachweise unter „Nachweise“ abhaken. Messwerte des Lieferanten lassen sich unter „Messwerte“ aus der ausgefüllten Excel-Liste übernehmen.</p>
-          <div class="button-row"><button class="btn primary" type="button" data-advance="delivery">${icon("arrow")}Muster eingegangen</button>
-            <button class="btn" type="button" data-goto="nachweise">Nachweise abhaken</button> ${back}</div>`;
-      case "gate2": {
-        const checks = gate2Checks(sample, summary);
-        const missing = checks.filter(item => !item.ok).map(item => `– ${item.text}`).join("\n");
-        return `${head("Prüfpunkt 2 – Lieferung vollständig?", "QS prüft, ob Muster und alle vorzulegenden Nachweise da sind. Fehlt etwas, geht eine Nachforderung an den Lieferanten.")}
-          ${checklist(checks)}
-          ${babtec("Eingegangene Nachweise in Babtec zum Bemusterungsvorgang anlegen und unter „Nachweise“ als „in Babtec“ abhaken.")}
-          <div class="form-grid">
-            ${field("by", "Geprüft durch (QS)", qs, 'maxlength="60"')}
-            ${field("due", "Frist für Nachforderung", addDays(7), 'type="date"')}
-            <label class="field span-2"><span>Bemerkung / Nachforderung</span><textarea data-flow="note" rows="3" maxlength="2000">${esc(missing)}</textarea></label>
-          </div>
-          <div class="button-row">
-            <button class="btn primary" type="button" data-advance="gate2-pass">${icon("shield")}Ja – Lieferung vollständig</button>
-            <button class="btn danger-outline" type="button" data-advance="gate2-fail">${icon("back")}Nein – Nachforderung an Lieferant</button>
-            ${docButton("reminder", "Nachforderung (PDF)")} ${back}
-          </div>`;
-      }
-      case "inspection": {
-        const checks = inspectionChecks(sample, summary);
-        const rejected = last?.decision === "rejected";
-        return `${head(rejected ? "Erneut prüfen und vorlegen" : "Prüfen, vorlegen – Rückmeldetermin nennen", "QS prüft Muster und Nachweise, legt die Ergebnisse dem Kunden vor und nennt einen Termin für die Rückmeldung.")}
-          ${rejected ? `<p class="note danger">${icon("info")}<span><b>Freigabe nicht erteilt</b> am ${formatDate(last.decisionDate)}${last.decidedBy ? ` durch ${esc(last.decidedBy)}` : ""}: ${esc(last.conditions)}</span></p>` : ""}
-          ${checklist(checks)}
-          <dl class="kpi-row compact">
-            <div class="kpi"><dt>Merkmale</dt><dd>${summary.features.length}</dd></div><div class="kpi ok"><dt>i.O.</dt><dd>${summary.passed.length}</dd></div>
-            <div class="kpi ${summary.failed.length ? "danger" : ""}"><dt>n.i.O.</dt><dd>${summary.failed.length}</dd></div>
-            <div class="kpi ${summary.failedEvidence.length ? "danger" : ""}"><dt>Nachweise n.i.O.</dt><dd>${summary.failedEvidence.length}</dd></div>
-          </dl>
-          <div class="doc-row">${docButton("report", "Prüfbericht (PDF)")}${docButton("measure-xlsx", "Merkmalliste mit Messwerten (Excel)")}${docButton("cover", "Vorlagedeckblatt (PDF)", true)}</div>
-          <div class="form-grid">
-            ${field("to", "Vorgelegt bei (Kunde)", sample.info.customer, 'maxlength="80"')}
-            ${field("date", "Vorgelegt am", today(), 'type="date"')}
-            ${field("responseDue", "Rückmeldung bis *", addDays(14), 'type="date" required')}
-            ${field("by", "Vorgelegt durch (QS)", qs, 'maxlength="60"')}
-            <label class="field span-2"><span>Bemerkung zur Vorlage</span><textarea data-flow="note" rows="2" maxlength="2000" placeholder="z. B. Merkmal 4 n.i.O., Abweichgenehmigung beantragt"></textarea></label>
-          </div>
-          ${babtec("Prüfbericht und Vorlagedeckblatt als Nachweise im Bemusterungsvorgang anlegen.")}
-          <div class="button-row"><button class="btn primary" type="button" data-advance="submit">${icon("arrow")}Zur Freigabe vorgelegt</button> ${back}</div>`;
-      }
-      case "decision":
-        return `${head("Kunde entscheidet über die Freigabe", `Vorgelegt am ${formatDate(last.date)}${last.to ? ` bei ${esc(last.to)}` : ""} · Rückmeldung bis ${formatDate(last.responseDue)}.`)}
-          ${summary.overdueText ? `<p class="note warn">${icon("info")}<span>${esc(summary.overdueText)} – beim Kunden nachfragen.</span></p>` : ""}
-          <fieldset class="decision-options">
-            <legend class="sr-only">Entscheidung des Kunden</legend>
-            ${Object.entries(decisions).map(([key, item]) => `<label class="decision-option ${item.tone}"><input type="radio" name="decision" value="${key}"><span>${item.label}</span></label>`).join("")}
-          </fieldset>
-          <div class="form-grid">
-            ${field("date", "Entschieden am", today(), 'type="date"')}
-            ${field("by", "Entschieden durch", last.to || sample.info.customer, 'maxlength="60"')}
-            <label class="field span-2"><span>Auflagen / Begründung</span><textarea data-flow="note" rows="2" maxlength="2000"></textarea></label>
-          </div>
-          ${babtec("Entscheidung des Kunden im Bemusterungsvorgang dokumentieren.")}
-          <div class="button-row"><button class="btn primary" type="button" data-advance="decide">${icon("shield")}Entscheidung erfassen</button>
-            ${docButton("cover", "Vorlagedeckblatt (PDF)")} ${back}</div>`;
-      case "release":
-        return `${head("Serie freigeben – Prüfplan anlegen", `${decisions[last.decision].label} am ${formatDate(last.decisionDate)}${last.conditions ? `: ${esc(last.conditions)}` : "."}`)}
-          <div class="doc-row">${docButton("plan-xlsx", "Prüfplan Serie (Excel)", true)}</div>
-          ${babtec("Prüfplan für die Serie in Babtec anlegen; die Excel-Datei enthält Merkmale, Grenzwerte, Prüfmittel und besondere Merkmale als Vorlage.")}
-          <div class="form-grid">
-            ${field("date", "Serie freigegeben am", today(), 'type="date"')}
-            ${field("by", "Freigegeben durch (QS)", qs, 'maxlength="60"')}
-            <label class="field check-field"><input type="checkbox" data-flow="planInBabtec"><span>Prüfplan in Babtec angelegt</span></label>
-          </div>
-          <div class="button-row"><button class="btn primary" type="button" data-advance="release">${icon("shield")}Serie freigeben</button> ${back}</div>`;
-      default:
-        return `<div class="flow-action-head"><span class="badge ok">QS</span><h2>Serie freigegeben</h2></div>
-          <p class="hint">Am ${formatDate(flow.release.date)}${flow.release.by ? ` durch ${esc(flow.release.by)}` : ""}${flow.release.planInBabtec ? " · Prüfplan in Babtec angelegt" : ""}. Maßgeblich ist jetzt Babtec; der Vorgang kann hier gelöscht werden.</p>
-          <div class="button-row">
-            <button class="btn" type="button" data-advance="back">${icon("back")}Wieder öffnen</button>
-            <button class="btn" type="button" data-resample>${icon("plus")}Nachbemusterung anlegen</button>
-            <button class="btn danger-outline" type="button" data-delete>${icon("trash")}Lokal löschen</button>
-          </div>`;
-    }
-  }
-
-  function formValues(panel) {
-    const values = {};
-    panel.querySelectorAll("#flow-action [data-flow]").forEach(input => {
-      values[input.dataset.flow] = input.type === "checkbox" ? input.checked : input.value;
+      if (path.startsWith("info.")) { renderOverview(panel); renderNav(); }
     });
-    const choice = panel.querySelector("#flow-action input[name=decision]:checked");
-    if (choice) values.result = choice.value;
-    return values;
   }
 
-  async function runAction(panel, action) {
-    const values = formValues(panel);
-    if (action === "back" && !window.confirm("Den letzten Schritt zurücknehmen?")) return;
-    try {
-      if (action === "gate2-fail") {
-        const before = summarize(sample);
-        await exportFile("reminder", null, { due: values.due, note: values.note, summary: before }).catch(() => {});
-      }
-      advance(sample, action, values);
-    } catch (error) {
-      ctx.toast(error.message, "error");
-      return;
-    }
-    persist();
-    renderFlow(panel);
-    const summary = summarize(sample);
-    ctx.toast(action === "back" ? "Schritt zurückgenommen." : summary.closed ? "Serie freigegeben." : `Weiter: ${summary.stage.title} (${summary.stage.lane}).`, "ok");
-    panel.querySelector("#flow-action")?.scrollIntoView({ block: "nearest" });
-  }
-
-  /* ----- 2 Auftrag ----- */
-  function renderOrder(panel) {
-    const info = sample.info;
-    const procedure = procedures[info.standard];
-    const input = (path, label, attributes = "") => {
-      const [group, key] = path.split(".");
-      return `<label class="field"><span>${label}</span><input data-path="${path}" value="${esc(sample[group][key])}" autocomplete="off" ${attributes}></label>`;
-    };
-    panel.innerHTML = `${ownerList}
+  /* ----- Teil ----- */
+  function renderPart(panel) {
+    panel.innerHTML = `
       <form class="form-sections" autocomplete="off">
         <section class="card form-card">
           <h2>${icon("caliper")}Teil</h2>
           <div class="form-grid">
-            ${input("meta.part", "Teilenummer *", 'maxlength="40" required')}
-            ${input("meta.description", "Teilebezeichnung *", 'maxlength="80"')}
-            ${input("meta.drawing", "Zeichnungsnummer *", 'maxlength="30"')}
-            ${input("meta.revision", "Index / Revision *", 'maxlength="20"')}
-            ${input("info.material", "Werkstoff", 'maxlength="80"')}
+            ${field("Teilenummer *", "meta.part", { attrs: 'maxlength="40" required' })}
+            ${field("Teilebezeichnung *", "meta.description", { attrs: 'maxlength="80"' })}
+            ${field("Zeichnungsnummer", "meta.drawing", { attrs: 'maxlength="30"' })}
+            ${field("Index / Änderungsstand", "meta.revision", { attrs: 'maxlength="20"' })}
+            ${field("Werkstoff", "info.material", { attrs: 'maxlength="80"' })}
+            ${field("Teilegewicht (kg)", "info.weight", { attrs: 'maxlength="20" inputmode="decimal"' })}
+            ${field("IMDS-ID", "info.imds", { attrs: 'maxlength="40"' })}
+            ${field("Prüflinge je Merkmal", "info.quantity", { type: "number", attrs: 'min="1" max="200" inputmode="numeric"' })}
           </div>
         </section>
         <section class="card form-card">
           <h2>${icon("stamp")}Bemusterung</h2>
           <div class="form-grid">
-            <label class="field"><span>Verfahren</span><select data-path="info.standard">${optionTags(Object.entries(procedures).map(([key, item]) => [key, item.label]), info.standard)}</select></label>
-            <label class="field"><span>Vorlagestufe</span><select data-path="info.level">${optionTags(procedure.levels, info.level)}</select></label>
-            <label class="field"><span>Anlass</span><select data-path="info.reason">${optionTags(reasons, info.reason)}</select></label>
-            ${input("info.quantity", "Prüflinge je Merkmal", 'type="number" min="1" max="200" inputmode="numeric"')}
-            ${input("info.sampleDue", "Muster bis *", 'type="date"')}
-            ${input("info.dueDate", "Freigabe bis", 'type="date"')}
-            ${input("info.babtecNo", "Babtec-Vorgangsnummer", 'maxlength="40" placeholder="sobald in Babtec angelegt"')}
+            ${field("Babtec-Vorgangsnummer", "info.babtecNo", { attrs: 'maxlength="40"', placeholder: "für Dateinamen und Deckblatt" })}
+            ${field("Grund der Vorlage", "info.reason", { type: "select", options: reasons })}
+            ${field("Lieferant", "info.supplier", { attrs: 'maxlength="80"' })}
+            ${field("Lieferantennummer", "info.supplierCode", { attrs: 'maxlength="30"' })}
+            ${field("Fertigungsstandort", "info.site", { attrs: 'maxlength="80"' })}
+            ${field("Kunde", "info.customer", { attrs: 'maxlength="80"' })}
+            ${field("Bestellnummer", "info.orderNo", { attrs: 'maxlength="40"' })}
+            ${field("Qualitätssicherung", "info.inspector", { attrs: 'maxlength="60"' })}
+            ${field("Technik", "info.engineer", { attrs: 'maxlength="60"' })}
             <label class="field"><span>Interne Nummer</span><input value="${esc(sample.number)}" readonly></label>
           </div>
+          ${field("Notizen", "info.notes", { type: "textarea", attrs: 3, span: true })}
           ${sample.previousNumber ? `<p class="note">${icon("info")}<span>Nachbemusterung zu <a href="#erstbemusterung/${esc(sample.previous)}">${esc(sample.previousNumber)}</a>.</span></p>` : ""}
         </section>
-        <section class="card form-card">
-          <h2>${icon("document")}Beteiligte</h2>
-          <div class="form-grid">
-            ${input("info.engineer", "Technik", 'maxlength="60"')}
-            ${input("info.inspector", "Qualitätssicherung", 'maxlength="60"')}
-            ${input("info.supplier", "Lieferant *", 'maxlength="80"')}
-            ${input("info.customer", "Kunde / Freigabestelle *", 'maxlength="80"')}
-          </div>
-          <label class="field"><span>Ziel und Besonderheiten der Bemusterung</span><textarea data-path="info.notes" rows="3" maxlength="2000" placeholder="z. B. geänderte Bohrung Pos. 4, Funktionsprüfung im Prüfstand der Technik">${esc(info.notes)}</textarea></label>
-        </section>
       </form>
-      <section class="card" id="clarifications"></section>
       <div class="form-footer">
         <button class="btn primary" type="button" data-goto="zeichnung">Weiter zu Zeichnung & Merkmale ${icon("arrow")}</button>
-        ${docButton("order", "Bemusterungsauftrag (PDF)")}
         <span class="spacer"></span>
-        <button class="btn" type="button" data-copy>${icon("document")}Als neue Bemusterung kopieren</button>
+        <button class="btn" type="button" data-copy>${icon("document")}Nachbemusterung anlegen</button>
         <button class="btn danger-outline" type="button" data-delete>${icon("trash")}Löschen</button>
       </div>`;
-    const form = panel.querySelector("form");
-    form.addEventListener("submit", event => event.preventDefault());
-    form.addEventListener("input", ({ target }) => {
-      if (!target.dataset.path) return;
-      const [group, key] = target.dataset.path.split(".");
-      sample[group][key] = target.value;
-      if (target.dataset.path === "info.inspector") store.write("ui:inspector", target.value);
-      if (target.dataset.path === "info.standard") {
-        sample.info.level = procedures[target.value].defaultLevel;
-        persist();
-        return renderOrder(panel);
-      }
-      persist();
-    });
-    renderClarifications(panel.querySelector("#clarifications"));
+    panel.querySelector("form").addEventListener("submit", event => event.preventDefault());
+    live.set("teil", path => { if (path === "info.inspector") store.write("ui:inspector", sample.info.inspector); });
   }
 
-  function renderClarifications(section) {
+  /* ----- Deckblatt ----- */
+  function renderCover(panel) {
     const summary = summarize(sample);
-    const known = new Set(sample.findings.map(item => item.source).filter(Boolean));
-    const suggestions = [
-      ...summary.features.filter(item => item.row.error && !item.row.attributive).map(item => ({
-        source: `tol:${item.row.number}`, feature: item.row.number, title: `Merkmal ${item.row.number}: Toleranz klären`,
-        description: `${featureName(item.row)} ${item.row.dimension ?? ""}: ${item.row.error}`.trim() })),
-      ...summary.specialFeatures.filter(item => !item.row.gauge?.trim()).map(item => ({
-        source: `gauge:${item.row.number}`, feature: item.row.number, title: `Merkmal ${item.row.number}: Prüfmittel und Prüfmethode festlegen`,
-        description: `${item.row.special === "CC" ? "Sicherheits-/Zulassungsmerkmal" : "Besonderes Merkmal"} – Prüfmittel, Prüfmethode und Fähigkeitsnachweis abstimmen.` })),
-      ...summary.failed.map(item => ({
-        source: `nok:${item.row.number}`, feature: item.row.number, title: `${featureFindingTitle(item.row)} – n.i.O.`,
-        description: `${item.counts.fail} von ${item.measured} Prüflingen außerhalb der Toleranz${item.row.attributive ? "" : ` (${formatMillimeters(item.row.minimum)} – ${formatMillimeters(item.row.maximum)} ${unitOf(item.row)}; gemessen ${formatNumber(item.stats.min, 4)} – ${formatNumber(item.stats.max, 4)})`}. Funktion beeinträchtigt? Zeichnungsänderung oder Abweichgenehmigung?` })),
-    ].filter(item => !known.has(item.source));
-    section.innerHTML = `
-      <h2>${icon("info")}Klärungspunkte mit der Technik</h2>
-      <p class="hint">Offene Fragen zu Zeichnung, Toleranzen, Prüfmitteln und Nachweisen. Vor Prüfpunkt 1 sollten alle geklärt sein.</p>
-      ${suggestions.length ? `<ul class="suggest-list">${suggestions.map((item, index) => `<li><span>${esc(item.title)}</span>
-          <button class="btn small" type="button" data-suggest="${index}">${icon("plus")}Aufnehmen</button></li>`).join("")}</ul>` : ""}
-      <div class="findings">${sample.findings.map(finding => `
-        <article class="finding ${finding.status === "done" ? "done" : ""}" data-finding="${esc(finding.id)}">
-          <div class="finding-head">
-            <input class="finding-title" data-field="title" value="${esc(finding.title)}" placeholder="Thema (kurz)" maxlength="120" aria-label="Thema">
-            <select data-field="status" aria-label="Status">${optionTags([["open", "Offen"], ["done", "Geklärt"]], finding.status)}</select>
-            <button class="icon-btn" type="button" data-remove aria-label="Klärungspunkt entfernen">${icon("trash")}</button>
-          </div>
-          <div class="form-grid">
-            <label class="field span-2"><span>Sachverhalt / Frage</span><textarea data-field="description" rows="2" maxlength="2000">${esc(finding.description)}</textarea></label>
-            <label class="field span-2"><span>Ergebnis / Festlegung</span><textarea data-field="action" rows="2" maxlength="2000" placeholder="z. B. Toleranz ±0,2 gilt, Prüfung mit Lehrdorn Ø8 H7">${esc(finding.action)}</textarea></label>
-            <label class="field"><span>Verantwortlich</span><input data-field="owner" list="owner-list" value="${esc(finding.owner)}" maxlength="60"></label>
-            <label class="field"><span>Termin</span><input type="date" data-field="due" value="${esc(finding.due)}"></label>
-          </div>
-        </article>`).join("")}</div>
-      <div class="button-row"><button class="btn" type="button" data-add>${icon("plus")}Klärungspunkt hinzufügen</button></div>`;
-    section.onclick = event => {
-      const suggestion = event.target.closest("[data-suggest]");
-      if (suggestion) sample.findings.push(newFinding(suggestions[Number(suggestion.dataset.suggest)]));
-      else if (event.target.closest("[data-add]")) sample.findings.push(newFinding());
-      else if (event.target.closest("[data-remove]")) {
-        const findingId = event.target.closest("[data-finding]").dataset.finding;
-        if (!window.confirm("Diesen Klärungspunkt entfernen?")) return;
-        sample.findings = sample.findings.filter(item => item.id !== findingId);
-      } else return;
-      persist();
-      renderClarifications(section);
-      if (event.target.closest("[data-add]")) section.querySelector(".finding:last-of-type .finding-title")?.focus();
-    };
-    section.oninput = ({ target }) => {
-      const card = target.closest("[data-finding]");
-      if (!card || !target.dataset.field) return;
-      sample.findings.find(item => item.id === card.dataset.finding)[target.dataset.field] = target.value;
-      if (target.dataset.field === "status") card.classList.toggle("done", target.value === "done");
-      persist();
-    };
-  }
-
-  /* ----- 4 Nachweise ----- */
-  function renderEvidence(panel) {
-    const summary = summarize(sample);
-    const procedure = procedures[sample.info.standard];
-    const visible = summary.evidence.filter(item => evidenceFilter === "all" || item.req !== "-");
-    const changed = summary.evidence.filter(item => item.changed).length;
-    panel.innerHTML = `${ownerList}
-      <p class="note">${icon("info")}<span><b>${esc(procedureLabel(sample.info))}</b> (änderbar unter „Auftrag“). <b>V</b> = mit den Mustern vorlegen, <b>H</b> = beim Lieferanten hinterlegen.
-        Die Vorgaben orientieren sich an ${esc(procedure.label)}; passe sie an Kunden- und Hausvorgaben an. Die Nachweise selbst legst du in Babtec an – hier wird nur der Stand verfolgt.</span></p>
-      <div class="list-toolbar">
-        <div class="seg" role="radiogroup" aria-label="Anzeige">
-          ${[["required", "Gefordert"], ["all", "Alle Elemente"]].map(([key, label]) => `<button type="button" role="radio" data-evidence-filter="${key}" aria-checked="${key === evidenceFilter}">${label}</button>`).join("")}
+    const results = resultLines(sample, summary);
+    const answers = sample.cover.selfAssessment ?? {};
+    panel.innerHTML = `${intro("cover", `<p class="hint">${esc(procedures[sample.info.standard].cover)} (angelehnt). Teiledaten pflegst du unter „Teil“.</p>`)}
+      <section class="card">
+        <h2>${icon("info")}Ergebnisse aus den Nachweisen</h2>
+        ${results.length ? `<ul class="result-list">${results.map(([name, text, verdict]) => `<li><strong>${esc(name)}</strong><span>${esc(text)}</span><span class="badge ${verdict === "ok" ? "ok" : verdict === "nok" ? "danger" : verdict === "conditional" ? "warn" : "muted"}">${esc(ratings.find(([key]) => key === verdict)?.[1] ?? "offen")}</span></li>`).join("")}</ul>`
+          : `<p class="hint">Noch keine Ergebnisse – sie kommen aus Maßprüfung, Werkstoff/Funktion, Aussehen, Prozessfähigkeit und MSA.</p>`}
+      </section>
+      <section class="card">
+        <h2>${icon("shield")}Selbstbeurteilung des Lieferanten</h2>
+        <ul class="assessment">${selfAssessmentQuestions.map((question, index) => `<li><span>${esc(question)}</span>
+          <div class="seg" role="radiogroup" aria-label="${esc(question)}">${[["yes", "ja"], ["no", "nein"], ["", "–"]].map(([key, text]) =>
+            `<button type="button" role="radio" data-assess="${index}" data-value="${key}" aria-checked="${(answers[index] ?? "") === key}">${text}</button>`).join("")}</div></li>`).join("")}</ul>
+      </section>
+      <section class="card form-card">
+        <h2>${icon("stamp")}Erklärung und Unterschrift</h2>
+        <div class="form-grid">
+          ${field("Vorlagedatum", "cover.date", { type: "date" })}
+          ${field("Name", "cover.signer", { attrs: 'maxlength="60"' })}
+          ${field("Funktion", "cover.role", { attrs: 'maxlength="60"', placeholder: "z. B. Qualitätsleitung" })}
+          ${field("Muster entsprechen allen Anforderungen", "cover.declaration", { type: "checkbox" })}
         </div>
-        <span class="hint">${summary.required.length} vorzulegen · ${summary.missing.length} offen · ${summary.required.filter(item => item.babtec).length} in Babtec</span>
-        ${changed ? `<button class="btn small" type="button" data-reset>Vorgaben wiederherstellen (${changed} geändert)</button>` : ""}
-      </div>
-      <div class="evidence-list">${visible.map(item => `
-        <article class="card evidence-card req-${item.req === "-" ? "none" : item.req} ${item.result || ""} ${item.received === "yes" ? "received" : ""}" data-evidence="${item.key}">
-          <div class="evidence-head">
-            <div><h3>${item.ppapNo ? `<span class="badge muted" title="PPAP-Element">${item.ppapNo}</span> ` : ""}${esc(item.label)}${item.changed ? ' <span class="badge warn" title="Abweichend von der Vorgabe">geändert</span>' : ""}${item.late ? ' <span class="badge danger">Termin überschritten</span>' : ""}</h3>
-              <p class="hint">${esc(item.hint)}</p></div>
-            <div class="seg" role="radiogroup" aria-label="Anforderung ${esc(item.label)}">${requirements.map(([key, label]) =>
-              `<button type="button" role="radio" data-req="${key}" aria-checked="${item.req === key}" title="${label}">${key === "-" ? "–" : key}</button>`).join("")}</div>
-          </div>
-          ${item.req === "-" ? "" : `<div class="evidence-fields">
-            <label class="field"><span>Verantwortlich</span><input data-entry="owner" list="owner-list" value="${esc(item.owner)}" maxlength="60"></label>
-            <label class="field"><span>Termin</span><input type="date" data-entry="due" value="${esc(item.due)}"></label>
-            <label class="field"><span>Eingang</span><select data-entry="received">${optionTags(receivedStates, item.received)}</select></label>
-            <label class="field"><span>Bewertung</span><select data-entry="result">${optionTags(resultStates, item.result)}</select></label>
-            <label class="field check-field"><input type="checkbox" data-entry="babtec" ${item.babtec ? "checked" : ""}><span>in Babtec angelegt</span></label>
-            <label class="field evidence-note"><span>Hinweis</span><input data-entry="note" value="${esc(item.note)}" maxlength="500" placeholder="Nachweis-Nr., Babtec-Dokument, Absprache …"></label>
-          </div>`}
-          ${item.files.length ? `<div class="attachments">${item.files.map(file => `<span class="attachment" data-file="${esc(file.id)}">${icon("document")}
-            <button type="button" class="link-btn" data-open>${esc(file.name)}</button><span class="muted small">frühere Anlage – bitte in Babtec ablegen</span></span>`).join("")}</div>` : ""}
-        </article>`).join("")}</div>`;
-
-    const entry = key => (sample.evidence[key] ??= {});
+        ${field("Bemerkung / Abweichungen", "cover.comment", { type: "textarea", attrs: 3, span: true })}
+      </section>`;
     panel.onclick = event => {
-      const filterButton = event.target.closest("[data-evidence-filter]");
-      if (filterButton) {
-        evidenceFilter = filterButton.dataset.evidenceFilter;
-        store.write("ui:evidence-filter", evidenceFilter);
-        return renderEvidence(panel);
-      }
-      if (event.target.closest("[data-reset]")) {
-        if (!window.confirm("Anforderungen aller Elemente auf die Vorgabe der Vorlagestufe zurücksetzen?")) return;
-        for (const value of Object.values(sample.evidence)) delete value.req;
-        persist();
-        return renderEvidence(panel);
-      }
-      const card = event.target.closest("[data-evidence]");
-      if (!card) return;
-      const req = event.target.closest("[data-req]");
-      if (req) {
-        const item = summary.evidence.find(element => element.key === card.dataset.evidence);
-        if (req.dataset.req === item.preset) delete entry(item.key).req;
-        else entry(item.key).req = req.dataset.req;
-        persist();
-        renderEvidence(panel);
-        panel.querySelector(`[data-evidence="${item.key}"] [data-req="${req.dataset.req}"]`)?.focus();
-        return;
-      }
-      const file = event.target.closest("[data-file]");
-      if (file && event.target.closest("[data-open]")) {
-        const record = summary.evidence.find(element => element.key === card.dataset.evidence).files.find(item => item.id === file.dataset.file);
-        downloadStored(attachmentKey(sample.id, record.id), record.name).catch(error => ctx.toast(error.message, "error"));
-      }
-    };
-    panel.oninput = ({ target }) => {
-      const card = target.closest("[data-evidence]");
-      if (!card || !target.dataset.entry || target.type === "checkbox" || target.tagName === "SELECT") return;
-      entry(card.dataset.evidence)[target.dataset.entry] = target.value;
+      const answer = event.target.closest("[data-assess]");
+      if (!answer) return;
+      sample.cover.selfAssessment = { ...sample.cover.selfAssessment, [answer.dataset.assess]: answer.dataset.value };
       persist();
+      answer.parentElement.querySelectorAll("button").forEach(button => button.setAttribute("aria-checked", String(button === answer)));
     };
-    panel.onchange = ({ target }) => {
-      const card = target.closest("[data-evidence]");
-      if (!card || !target.dataset.entry) return;
-      const value = target.type === "checkbox" ? target.checked : target.value;
-      const current = entry(card.dataset.evidence);
-      current[target.dataset.entry] = value;
-      if (target.dataset.entry === "received" && value !== "yes") current.result = "";
-      if (target.dataset.entry === "result" && value) current.received = "yes";
-      persist();
-      if (target.tagName === "SELECT" || target.type === "checkbox" || target.type === "date") {
-        const focus = target.dataset.entry;
-        renderEvidence(panel);
-        panel.querySelector(`[data-evidence="${card.dataset.evidence}"] [data-entry="${focus}"]`)?.focus();
-      }
-    };
+  }
+
+  /* ----- Maßprüfung ----- */
+  function renderDimensions(panel) {
+    panel.innerHTML = `${intro("dimensions")}<div id="measure-host"></div>`;
+    renderMeasurements(panel.querySelector("#measure-host"));
   }
 
   /* ----- 5 Messwerte ----- */
@@ -1812,80 +1528,468 @@ function mountDetail(root, store, ctx, id, initialTab) {
   }
 
 
-  /* ----- 6 Dokumente ----- */
-  function renderDocuments(panel) {
-    const summary = summarize(sample);
-    const groups = [
-      ["Technik", "Auftrag", [["order", "Bemusterungsauftrag (PDF)", "Teil, Termine, Nachweisanforderung, Merkmalliste, Klärungspunkte, Prüfpunkt 1 und gestempelte Zeichnung."]]],
-      ["Technik", "Musterbestellung", [
-        ["request-pdf", "Nachweisliste (PDF)", "Für den Lieferanten: was vorzulegen und was zu hinterlegen ist."],
-        ["request-xlsx", "Nachweisliste (Excel)", "Gleicher Inhalt zum Weiterbearbeiten."],
-        ["drawing", "Gestempelte Zeichnung (PDF)", "Zeichnung mit Merkmalsnummern."],
-        ["supplier-xlsx", "Merkmalliste zum Ausfüllen (Excel)", "Der Lieferant trägt seine Messwerte ein; QS-Check liest sie wieder ein."]]],
-      ["QS", "Prüfpunkt 2", [["reminder", "Nachforderung (PDF)", `Fehlende Muster und Nachweise (${summary.missing.length}) mit Frist.`]]],
-      ["QS", "Prüfung und Vorlage", [
-        ["report", "Prüfbericht (PDF)", "Messergebnisse, Nachweisbewertung, Klärungspunkte und gestempelte Zeichnung."],
-        ["measure-xlsx", "Merkmalliste mit Messwerten (Excel)", "Alle Einzelwerte je Prüfling."],
-        ["cover", "Vorlagedeckblatt (PDF)", `Angelehnt an ${procedures[sample.info.standard].cover}, mit Feld für die Freigabeentscheidung.`]]],
-      ["QS", "Serienfreigabe", [["plan-xlsx", "Prüfplan Serie (Excel)", "Vorlage zum Anlegen des Prüfplans in Babtec."]]],
-    ];
-    panel.innerHTML = `
-      <p class="note babtec">${icon("database")}<span>QS-Check erstellt ausschließlich <b>PDF- und Excel-Dokumente</b>. Lege sie in Babtec als Nachweise zum Bemusterungsvorgang an – Babtec bleibt das führende CAQ-System. Dateinamen beginnen mit der Babtec-Vorgangsnummer${sample.info.babtecNo ? ` (${esc(sample.info.babtecNo)})` : ", sobald sie unter „Auftrag“ eingetragen ist"}.</span></p>
-      <div class="doc-groups">${groups.map(([lane, title, items]) => `
-        <section class="card doc-group">
-          <h2><span class="badge ${lanes[lane].tone}">${lane}</span>${title}</h2>
-          <ul>${items.map(([kind, label, hint]) => `<li><div><strong>${label}</strong><span class="hint">${hint}</span></div>
-            <button class="btn small" type="button" data-export="${kind}">${icon("download")}Erstellen</button></li>`).join("")}</ul>
-        </section>`).join("")}</div>`;
+  /* ----- Werkstoff und Funktion ----- */
+  function renderTesting(panel) {
+    const info = sample.testing;
+    panel.innerHTML = `${intro("testing")}
+      <section class="card form-card">
+        <h2>${icon("shield")}Zeugnis und Prüflabor</h2>
+        <div class="form-grid">
+          <label class="field"><span>Werkstoff (unter „Teil“)</span><input value="${esc(sample.info.material)}" readonly></label>
+          ${field("Zeugnisart (EN 10204)", "testing.certificate", { type: "select", options: certificateTypes })}
+          ${field("Zeugnis-Nr.", "testing.certificateNo", { attrs: 'maxlength="60"' })}
+          ${field("Prüfdatum", "testing.date", { type: "date" })}
+          ${field("Prüflabor", "testing.lab", { attrs: 'maxlength="80"' })}
+          ${field("Akkreditiert (ISO/IEC 17025)", "testing.accredited", { type: "select", options: [["", "–"], ["yes", "ja"], ["no", "nein"]] })}
+          ${field("Akkreditierungs-Nr. / Umfang", "testing.accreditation", { attrs: 'maxlength="80"', span: true })}
+        </div>
+      </section>
+      <section class="card">
+        <h2>${icon("caliper")}Prüfungen</h2>
+        <div class="row-cards">${info.tests.map((item, index) => `
+          <article class="row-card ${item.rating || ""}">
+            ${rowHead(item.name || `Prüfung ${index + 1}`, `testing.tests.${index}`)}
+            <div class="form-grid">
+              ${field("Art", `testing.tests.${index}.kind`, { type: "select", options: testKinds })}
+              ${field("Prüfung", `testing.tests.${index}.name`, { attrs: 'maxlength="80"' })}
+              ${field("Norm / Methode", `testing.tests.${index}.standard`, { attrs: 'maxlength="80"', placeholder: "z. B. DIN EN ISO 6892-1" })}
+              ${field("Anzahl Prüflinge", `testing.tests.${index}.samples`, { attrs: 'maxlength="10" inputmode="numeric"' })}
+              ${field("Anforderung", `testing.tests.${index}.requirement`, { attrs: 'maxlength="200"', span: true })}
+              ${field("Ergebnis", `testing.tests.${index}.result`, { attrs: 'maxlength="200"' })}
+              ${ratingSelect(`testing.tests.${index}.rating`)}
+            </div>
+          </article>`).join("") || `<p class="hint">Noch keine Prüfungen. Übernimm typische Prüfungen oder lege eine eigene an.</p>`}</div>
+        <div class="chip-row">${Object.entries(testTemplates).map(([kind, names]) => names.map(name =>
+          `<button class="chip" type="button" data-add="testing.tests" data-template='${esc(JSON.stringify({ kind, name }))}'>${icon("plus")}${esc(name)}</button>`).join("")).join("")}</div>
+        <div class="button-row"><button class="btn" type="button" data-add="testing.tests" data-template='{"kind":"material"}'>${icon("plus")}Eigene Prüfung</button></div>
+      </section>`;
   }
 
-  async function exportFile(kind, button, options = {}) {
+  /* ----- Aussehen ----- */
+  function renderAppearance(panel) {
+    const info = sample.appearance;
+    panel.innerHTML = `${intro("appearance")}
+      <datalist id="appearance-attributes">${appearanceAttributes.map(item => `<option value="${esc(item)}"></option>`).join("")}</datalist>
+      <section class="card form-card">
+        <h2>${icon("info")}Beurteilung</h2>
+        <div class="form-grid">
+          ${field("Referenz / Grenzmuster", "appearance.reference", { attrs: 'maxlength="80"' })}
+          ${field("Lichtart", "appearance.light", { attrs: 'maxlength="30"' })}
+          ${field("Beurteilt durch", "appearance.evaluator", { attrs: 'maxlength="60"' })}
+          ${field("Datum", "appearance.date", { type: "date" })}
+        </div>
+      </section>
+      <section class="card">
+        <h2>${icon("sun")}Kriterien</h2>
+        <div class="row-cards">${info.items.map((item, index) => `
+          <article class="row-card ${item.rating || ""}">
+            ${rowHead(item.attribute || `Kriterium ${index + 1}`, `appearance.items.${index}`)}
+            <div class="form-grid">
+              ${field("Kriterium", `appearance.items.${index}.attribute`, { list: "appearance-attributes", attrs: 'maxlength="40"' })}
+              ${field("Bereich / Position", `appearance.items.${index}.area`, { attrs: 'maxlength="80"' })}
+              ${field("Anforderung", `appearance.items.${index}.requirement`, { attrs: 'maxlength="200"' })}
+              ${field("Befund", `appearance.items.${index}.finding`, { attrs: 'maxlength="200"' })}
+              ${ratingSelect(`appearance.items.${index}.rating`)}
+            </div>
+          </article>`).join("") || `<p class="hint">Noch keine Kriterien.</p>`}</div>
+        <div class="chip-row">${appearanceAttributes.map(name => `<button class="chip" type="button" data-add="appearance.items" data-template='${esc(JSON.stringify({ attribute: name }))}'>${icon("plus")}${esc(name)}</button>`).join("")}</div>
+      </section>
+      <section class="card">
+        <h2>${icon("spark")}Farbmessung (CIELAB)</h2>
+        <div class="row-cards">${info.colors.map((item, index) => {
+          const delta = colorDifference(item);
+          return `<article class="row-card ${item.rating || ""}">
+            ${rowHead(item.position || `Messstelle ${index + 1}`, `appearance.colors.${index}`)}
+            <div class="form-grid four">
+              ${field("Position / Farbe", `appearance.colors.${index}.position`, { attrs: 'maxlength="60"', span: true })}
+              ${["dl", "da", "db"].map(key => field(`Δ${key.slice(1).toUpperCase()}*`, `appearance.colors.${index}.${key}`, { attrs: 'inputmode="decimal" maxlength="10"' })).join("")}
+              ${field("ΔE* (leer = berechnet)", `appearance.colors.${index}.de`, { attrs: 'inputmode="decimal" maxlength="10"', placeholder: delta === undefined ? "" : formatNumber(delta, 2) })}
+              ${field("Grenze ΔE*", `appearance.colors.${index}.limit`, { attrs: 'inputmode="decimal" maxlength="10"' })}
+              ${field("Glanz (GE)", `appearance.colors.${index}.gloss`, { attrs: 'maxlength="10"' })}
+              ${ratingSelect(`appearance.colors.${index}.rating`)}
+            </div>
+          </article>`;
+        }).join("")}</div>
+        <div class="button-row"><button class="btn" type="button" data-add="appearance.colors">${icon("plus")}Messstelle</button></div>
+      </section>`;
+  }
+
+  /* ----- Prozessfähigkeit ----- */
+  function capabilityNumbers() {
+    const keys = new Set(Object.keys(sample.capability.series).map(Number));
+    for (const feature of sample.features) if (feature.special) keys.add(feature.number);
+    return [...keys].filter(number => sample.features.some(feature => feature.number === number)).sort((a, b) => a - b);
+  }
+
+  function studyLine(study) {
+    if (study.error) return `<span class="badge danger">${esc(study.error)}</span>`;
+    if (study.n < 2) return `<span class="hint">${study.n} Werte – mindestens 25 empfohlen.</span>`;
+    const verdict = { ok: ["ok", "fähig"], conditional: ["warn", "bedingt fähig"], nok: ["danger", "nicht fähig"], open: ["muted", "offen"] }[study.verdict];
+    return `<dl class="stat-row">
+      <div><dt>n</dt><dd>${study.n}</dd></div><div><dt>x̄</dt><dd>${formatNumber(study.mean, 4)}</dd></div><div><dt>s</dt><dd>${formatNumber(study.s, 4)}</dd></div>
+      <div><dt>Pp</dt><dd>${formatNumber(study.pp, 2)}</dd></div><div><dt>Ppk</dt><dd>${formatNumber(study.ppk, 2)}</dd></div>
+      <div><dt>Cpk</dt><dd>${formatNumber(study.cpk, 2)}</dd></div><div><dt>außerhalb</dt><dd>${study.outside}</dd></div></dl>
+      <span class="badge ${verdict[0]}">${verdict[1]}</span>${study.invalid.length ? ` <span class="badge danger">${study.invalid.length} ungültige Einträge</span>` : ""}
+      ${study.note ? `<span class="hint">${esc(study.note)}</span>` : ""}${runChart(study.values, study.limits)}`;
+  }
+
+  function runChart(values, limits) {
+    if (values.length < 2 || !limits) return "";
+    const width = 320;
+    const height = 70;
+    const low = Math.min(limits.lower, ...values);
+    const high = Math.max(limits.upper, ...values);
+    const pad = (high - low) * 0.1 || 1;
+    const y = value => (height - (value - low + pad) / (high - low + 2 * pad) * height).toFixed(1);
+    const x = index => (4 + index * (width - 8) / (values.length - 1)).toFixed(1);
+    const points = values.map((value, index) => `${x(index)},${y(value)}`).join(" ");
+    return `<svg class="run-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Verlauf der Messwerte">
+      <line x1="0" x2="${width}" y1="${y(limits.upper)}" y2="${y(limits.upper)}" class="limit"></line>
+      <line x1="0" x2="${width}" y1="${y(limits.lower)}" y2="${y(limits.lower)}" class="limit"></line>
+      <polyline points="${points}" class="series"></polyline>
+      ${values.map((value, index) => value < limits.lower || value > limits.upper ? `<circle cx="${x(index)}" cy="${y(value)}" r="3" class="outside"></circle>` : "").join("")}
+    </svg>`;
+  }
+
+  function renderCapability(panel) {
+    if (!sample.features.length) { panel.innerHTML = `${intro("capability")}${needFeatures}`; return; }
+    const numbers = capabilityNumbers();
+    const settings = { subgroup: sample.capability.subgroup, target: Number(String(sample.capability.target).replace(",", ".")) || 1.67 };
+    const others = characteristicRows(sample.features).filter(row => !row.attributive && !numbers.includes(row.number));
+    panel.innerHTML = `${intro("capability")}
+      <section class="card form-card">
+        <h2>${icon("spark")}Untersuchung</h2>
+        <div class="form-grid">
+          ${field("Maschine / Anlage", "capability.machine", { attrs: 'maxlength="80"' })}
+          ${field("Zeitraum der Fertigung", "capability.period", { attrs: 'maxlength="60"', placeholder: "z. B. 12.01.–14.01., 1 Schicht" })}
+          ${field("Mindest-Ppk", "capability.target", { type: "select", options: [["1.67", "1,67 (PPAP, VDA)"], ["1.33", "1,33"], ["2.0", "2,00"]] })}
+          ${field("Stichprobenumfang (Werte je Stichprobe)", "capability.subgroup", { type: "number", attrs: 'min="1" max="10" inputmode="numeric"' })}
+        </div>
+        <p class="hint">Werte in Fertigungsreihenfolge eingeben (z. B. 125 Werte = 25 Stichproben à 5). Aus Excel einfügen geht spaltenweise. Besondere Merkmale sind automatisch aufgenommen.</p>
+      </section>
+      <div class="row-cards">${numbers.map(number => {
+        const feature = sample.features.find(item => item.number === number);
+        const study = capabilityStudy(feature, sample.capability.series[number] ?? "", settings);
+        return `<article class="card study-card">
+          <div class="row-card-head"><strong>Merkmal ${number}: ${esc(featureName(feature))} ${esc(feature.dimension ?? "")}${feature.special ? ` <span class="badge danger">${feature.special === "CC" ? "CC" : "BM"}</span>` : ""}</strong>
+            ${feature.special ? "" : `<button class="icon-btn" type="button" data-remove-series="${number}" aria-label="Merkmal ${number} entfernen">${icon("trash")}</button>`}</div>
+          <label class="field"><span>Messwerte (${study.limits ? `${formatNumber(study.limits.lower, 4)} – ${formatNumber(study.limits.upper, 4)} ${esc(study.limits.unit)}` : "ohne Toleranz"})</span>
+            <textarea data-bind="capability.series.${number}" rows="3" inputmode="decimal" spellcheck="false" placeholder="10,02 10,01 9,98 …">${esc(sample.capability.series[number] ?? "")}</textarea></label>
+          <div class="study-result" data-study="${number}">${studyLine(study)}</div>
+        </article>`;
+      }).join("")}</div>
+      ${others.length ? `<div class="button-row"><label class="field inline"><span>Weiteres Merkmal</span><select data-add-series>
+        <option value="">auswählen …</option>${others.map(row => `<option value="${row.number}">${row.number} · ${esc(featureName(row))} ${esc(row.dimension ?? "")}</option>`).join("")}</select></label></div>` : ""}`;
+    live.set("capability", path => {
+      if (path.startsWith("capability.series.")) {
+        const number = Number(path.split(".")[2]);
+        const feature = sample.features.find(item => item.number === number);
+        panel.querySelector(`[data-study="${number}"]`).innerHTML = studyLine(capabilityStudy(feature, sample.capability.series[number], settings));
+      } else if (path === "capability.subgroup" || path === "capability.target") renderCapability(panel);
+    });
+  }
+
+  /* ----- Prüfmittel und MSA ----- */
+  function renderMsa(panel) {
+    const info = sample.msa;
+    const rows = characteristicRows(sample.features).filter(row => !row.attributive);
+    const target = Number(String(info.target).replace(",", ".")) || 1.33;
+    const gaugesFromFeatures = [...new Set(sample.features.map(feature => feature.gauge?.trim()).filter(Boolean))]
+      .filter(name => !info.gauges.some(gauge => gauge.name === name));
+    const resultLine = study => {
+      const feature = sample.features.find(item => item.number === Number(study.feature));
+      const result = msaType1(study, feature, target);
+      if (result.error) return `<span class="badge warn">${esc(result.error)}</span>`;
+      if (result.n < 2) return `<span class="hint">${result.n} Messungen – 25 bis 50 empfohlen.</span>`;
+      return `<dl class="stat-row"><div><dt>n</dt><dd>${result.n}</dd></div><div><dt>x̄</dt><dd>${formatNumber(result.mean, 5)}</dd></div>
+        <div><dt>s</dt><dd>${formatNumber(result.s, 5)}</dd></div><div><dt>Bias</dt><dd>${formatNumber(result.bias, 5)}</dd></div>
+        <div><dt>Cg</dt><dd>${formatNumber(result.cg, 2)}</dd></div><div><dt>Cgk</dt><dd>${formatNumber(result.cgk, 2)}</dd></div></dl>
+        <span class="badge ${result.verdict === "ok" ? "ok" : "danger"}">${result.verdict === "ok" ? "fähig" : "nicht fähig"}</span>
+        ${result.resolutionOk === false ? ' <span class="badge danger">Auflösung &gt; 5 % T</span>' : ""}${result.note ? ` <span class="hint">${esc(result.note)}</span>` : ""}`;
+    };
+    panel.innerHTML = `${intro("msa")}
+      <section class="card">
+        <h2>${icon("target")}Prüfmittelliste</h2>
+        <div class="row-cards">${info.gauges.map((gauge, index) => `
+          <article class="row-card">
+            ${rowHead(gauge.name || gauge.number || `Prüfmittel ${index + 1}`, `msa.gauges.${index}`)}
+            <div class="form-grid">
+              ${field("Prüfmittel-Nr.", `msa.gauges.${index}.number`, { attrs: 'maxlength="30"' })}
+              ${field("Bezeichnung", `msa.gauges.${index}.name`, { attrs: 'maxlength="80"' })}
+              ${field("Messbereich", `msa.gauges.${index}.range`, { attrs: 'maxlength="30"' })}
+              ${field("Auflösung", `msa.gauges.${index}.resolution`, { attrs: 'maxlength="15" inputmode="decimal"' })}
+              ${field("Merkmale", `msa.gauges.${index}.features`, { attrs: 'maxlength="60"', placeholder: "z. B. 1, 4, 7" })}
+              ${field("Kalibriert bis", `msa.gauges.${index}.calibratedUntil`, { type: "date" })}
+              ${field("Teilespezifisch (Lehre, Vorrichtung)", `msa.gauges.${index}.special`, { type: "checkbox" })}
+            </div>
+          </article>`).join("") || `<p class="hint">Noch keine Prüfmittel.</p>`}</div>
+        <div class="button-row">
+          <button class="btn" type="button" data-add="msa.gauges">${icon("plus")}Prüfmittel</button>
+          ${gaugesFromFeatures.length ? `<button class="btn" type="button" data-gauges-from-features>${icon("caliper")}Aus Merkmalen übernehmen (${gaugesFromFeatures.length})</button>` : ""}
+        </div>
+      </section>
+      <section class="card">
+        <h2>${icon("spark")}Messsystemanalyse Verfahren 1</h2>
+        <p class="hint">Ein Referenzteil 25- bis 50-mal messen. Cg = 0,2·T / 6s, Cgk = (0,1·T − |x̄ − xm|) / 3s. Die Toleranz kommt aus dem Merkmal, wenn du keine eingibst.</p>
+        <div class="form-grid">${field("Mindestwert Cg / Cgk", "msa.target", { type: "select", options: [["1.33", "1,33"], ["1.67", "1,67"]] })}</div>
+        <div class="row-cards">${info.studies.map((study, index) => `
+          <article class="row-card">
+            ${rowHead(`Untersuchung ${index + 1}`, `msa.studies.${index}`)}
+            <div class="form-grid">
+              ${field("Prüfmittel", `msa.studies.${index}.gauge`, { type: "select", options: [["", "–"], ...info.gauges.map(gauge => [gauge.id, [gauge.number, gauge.name].filter(Boolean).join(" ") || "ohne Bezeichnung"])] })}
+              ${field("Merkmal", `msa.studies.${index}.feature`, { type: "select", options: [["", "–"], ...rows.map(row => [String(row.number), `${row.number} · ${featureName(row)} ${row.dimension ?? ""}`])] })}
+              ${field("Referenzwert xm", `msa.studies.${index}.reference`, { attrs: 'inputmode="decimal" maxlength="15"' })}
+              ${field("Toleranz T", `msa.studies.${index}.tolerance`, { attrs: 'inputmode="decimal" maxlength="15"', placeholder: "aus Merkmal" })}
+              ${field("Auflösung", `msa.studies.${index}.resolution`, { attrs: 'inputmode="decimal" maxlength="15"' })}
+              ${field("Messungen", `msa.studies.${index}.values`, { type: "textarea", attrs: 3, span: true, placeholder: "10,001 10,002 9,999 …" })}
+            </div>
+            <div class="study-result" data-msa="${index}">${resultLine(study)}</div>
+          </article>`).join("")}</div>
+        <div class="button-row"><button class="btn" type="button" data-add="msa.studies">${icon("plus")}Untersuchung</button></div>
+      </section>`;
+    panel.querySelector("[data-gauges-from-features]")?.addEventListener("click", () => {
+      for (const name of gaugesFromFeatures) {
+        const numbers = sample.features.filter(feature => feature.gauge?.trim() === name).map(feature => feature.number).sort((a, b) => a - b);
+        info.gauges.push({ id: rowId(), number: "", name, features: numbers.join(", ") });
+      }
+      persist();
+      renderMsa(panel);
+    });
+    live.set("msa", path => {
+      const match = /^msa\.studies\.(\d+)\./.exec(path);
+      if (match) panel.querySelector(`[data-msa="${match[1]}"]`).innerHTML = resultLine(info.studies[Number(match[1])]);
+      else if (path === "msa.target") renderMsa(panel);
+    });
+  }
+
+  /* ----- Prozessablauf und Lenkungsplan ----- */
+  function renderControlPlan(panel) {
+    const info = sample.process;
+    const rows = characteristicRows(sample.features);
+    const indexOf = number => sample.features.findIndex(feature => feature.number === number);
+    panel.innerHTML = `${intro("controlplan")}
+      <section class="card form-card">
+        <h2>${icon("document")}Plan</h2>
+        <div class="form-grid">
+          ${field("Phase", "process.type", { type: "select", options: planTypes })}
+          ${field("Ansprechpartner", "process.contact", { attrs: 'maxlength="60"' })}
+        </div>
+      </section>
+      <section class="card">
+        <h2>${icon("arrow")}Prozessschritte</h2>
+        <div class="row-cards compact">${info.steps.map((step, index) => `
+          <article class="row-card step-card">
+            ${rowHead(`${step.number || ""} ${step.name || "Prozessschritt"}`, `process.steps.${index}`)}
+            <div class="form-grid four">
+              ${field("Nr.", `process.steps.${index}.number`, { attrs: 'maxlength="8"' })}
+              ${field("Prozessschritt", `process.steps.${index}.name`, { attrs: 'maxlength="80"' })}
+              ${field("Maschine / Vorrichtung", `process.steps.${index}.machine`, { attrs: 'maxlength="80"' })}
+              ${field("Art", `process.steps.${index}.kind`, { type: "select", options: processKinds })}
+            </div>
+            <div class="button-row tight">
+              <button class="btn small subtle" type="button" data-move="${index}" data-dir="-1" ${index ? "" : "disabled"}>nach oben</button>
+              <button class="btn small subtle" type="button" data-move="${index}" data-dir="1" ${index < info.steps.length - 1 ? "" : "disabled"}>nach unten</button>
+            </div>
+          </article>`).join("") || `<p class="hint">Noch keine Prozessschritte.</p>`}</div>
+        <div class="chip-row">${[["Wareneingang", "check"], ["Zuschnitt", "make"], ["Stanzen / Umformen", "make"], ["Spritzgießen", "make"], ["Zerspanen", "make"],
+          ["Wärmebehandlung", "make"], ["Oberflächenbehandlung", "make"], ["Montage", "make"], ["Prüfung", "check"], ["Transport", "move"], ["Verpackung", "make"], ["Lager / Versand", "store"]]
+          .map(([name, kind]) => `<button class="chip" type="button" data-add="process.steps" data-template='${esc(JSON.stringify({ name, kind }))}'>${icon("plus")}${esc(name)}</button>`).join("")}</div>
+      </section>
+      <section class="card">
+        <h2>${icon("caliper")}Merkmale im Lenkungsplan</h2>
+        ${rows.length ? `<div class="row-cards">${rows.map(row => {
+          const index = indexOf(row.number);
+          return `<article class="row-card">
+            <div class="row-card-head"><strong>${row.number} · ${esc(featureName(row))} ${esc(row.attributive ? row.specification ?? "" : row.dimension ?? "")}${row.special ? ` <span class="badge danger">${row.special === "CC" ? "CC" : "BM"}</span>` : ""}</strong></div>
+            <div class="form-grid four">
+              ${field("Prozessschritt", `features.${index}.step`, { type: "select", options: [["", "–"], ...info.steps.map(step => [step.id, `${step.number} ${step.name}`.trim()])] })}
+              ${field("Prüfmethode / Prüfmittel", `features.${index}.gauge`, { attrs: 'maxlength="80"' })}
+              ${field("Stichprobe", `features.${index}.sampleSize`, { attrs: 'maxlength="30"', placeholder: "z. B. 5 Teile" })}
+              ${field("Häufigkeit", `features.${index}.frequency`, { attrs: 'maxlength="40"', placeholder: "z. B. je Schicht" })}
+              ${field("Lenkungsmethode", `features.${index}.control`, { attrs: 'maxlength="60"', placeholder: "z. B. SPC-Regelkarte" })}
+              ${field("Reaktionsplan", `features.${index}.reaction`, { attrs: 'maxlength="120"', placeholder: "z. B. Sperren, 100 % sortieren", span: true })}
+            </div>
+          </article>`;
+        }).join("")}</div>` : needFeatures}
+      </section>`;
+    panel.querySelectorAll("[data-move]").forEach(button => button.addEventListener("click", () => {
+      const index = Number(button.dataset.move);
+      const target = index + Number(button.dataset.dir);
+      [info.steps[index], info.steps[target]] = [info.steps[target], info.steps[index]];
+      persist();
+      renderControlPlan(panel);
+    }));
+  }
+
+  /* ----- Muster ----- */
+  function renderSamples(panel) {
+    panel.innerHTML = `${intro("samples")}
+      <section class="card form-card">
+        <h2>${icon("extract")}Muster</h2>
+        <div class="form-grid">
+          ${field("Anzahl Muster", "labels.count", { type: "number", attrs: 'min="1" max="200" inputmode="numeric"', placeholder: String(targetQuantity(sample)) })}
+          ${field("Werkzeug / Form", "labels.tool", { attrs: 'maxlength="40"' })}
+          ${field("Kavitäten / Nester", "labels.cavities", { attrs: 'maxlength="40"' })}
+          ${field("Fertigungsdatum", "labels.productionDate", { type: "date" })}
+          ${field("Charge / Los", "labels.batch", { attrs: 'maxlength="40"' })}
+          ${field("Kennzeichnung am Teil", "labels.location", { attrs: 'maxlength="80"', placeholder: "z. B. Etikett im Beutel, Lackstift" })}
+        </div>
+      </section>
+      <section class="card form-card">
+        <h2>${icon("lock")}Referenz- / Rückstellmuster</h2>
+        <div class="form-grid">
+          ${field("Anzahl", "labels.masterCount", { type: "number", attrs: 'min="0" max="50" inputmode="numeric"' })}
+          ${field("Lagerort", "labels.masterLocation", { attrs: 'maxlength="80"' })}
+          ${field("Aufbewahren bis", "labels.masterUntil", { type: "date" })}
+        </div>
+        <p class="hint">Etiketten: 3 × 8 je A4-Bogen (70 × 37 mm), zuerst Erstmuster, danach Referenzmuster.</p>
+      </section>`;
+  }
+
+  /* ----- Änderungen und Kundenanforderungen ----- */
+  function renderRequirements(panel) {
+    const info = sample.requirements;
+    panel.innerHTML = `${intro("requirements")}
+      <section class="card">
+        <h2>${icon("document")}Änderungsstand</h2>
+        <div class="row-cards">${info.changes.map((item, index) => `
+          <article class="row-card">
+            ${rowHead(item.number || `Änderung ${index + 1}`, `requirements.changes.${index}`)}
+            <div class="form-grid">
+              ${field("Änderungs-Nr.", `requirements.changes.${index}.number`, { attrs: 'maxlength="40"' })}
+              ${field("Datum", `requirements.changes.${index}.date`, { type: "date" })}
+              ${field("Beschreibung", `requirements.changes.${index}.description`, { attrs: 'maxlength="200"', span: true })}
+              ${field("Umgesetzt / Status", `requirements.changes.${index}.status`, { attrs: 'maxlength="120"', span: true })}
+            </div>
+          </article>`).join("") || `<p class="hint">Keine Änderungen erfasst.</p>`}</div>
+        <div class="button-row"><button class="btn" type="button" data-add="requirements.changes">${icon("plus")}Änderung</button></div>
+      </section>
+      <section class="card form-card">
+        <h2>${icon("shield")}Technische Freigabe des Kunden</h2>
+        <div class="form-grid">
+          ${field("Freigabe-Nr.", "requirements.approvalNo", { attrs: 'maxlength="40"' })}
+          ${field("Datum", "requirements.approvalDate", { type: "date" })}
+          ${field("Freigegeben durch", "requirements.approvedBy", { attrs: 'maxlength="60"' })}
+        </div>
+      </section>
+      <section class="card">
+        <h2>${icon("search")}Kundenspezifische Anforderungen</h2>
+        <div class="row-cards">${info.csr.map((item, index) => `
+          <article class="row-card ${item.rating || ""}">
+            ${rowHead(item.requirement || `Anforderung ${index + 1}`, `requirements.csr.${index}`)}
+            <div class="form-grid">
+              ${field("Anforderung", `requirements.csr.${index}.requirement`, { attrs: 'maxlength="200"', span: true })}
+              ${field("Quelle / Dokument", `requirements.csr.${index}.source`, { attrs: 'maxlength="80"' })}
+              ${ratingSelect(`requirements.csr.${index}.rating`)}
+              ${field("Erfüllungsnachweis", `requirements.csr.${index}.evidence`, { attrs: 'maxlength="200"', span: true })}
+            </div>
+          </article>`).join("") || `<p class="hint">Keine Anforderungen erfasst.</p>`}</div>
+        <div class="button-row"><button class="btn" type="button" data-add="requirements.csr">${icon("plus")}Anforderung</button></div>
+      </section>`;
+  }
+
+  /* ----- Exporte ----- */
+  async function buildOutput(kind) {
+    const summary = summarize(sample);
+    const base = exportBaseName(fileBase(sample));
+    const pdf = "application/pdf";
+    const needFeatures = () => { if (!summary.features.length) throw new Error("Zuerst Merkmale auf der Zeichnung stempeln."); };
+    const drawingBytes = async () => {
+      if (!sample.drawing?.hash) return null;
+      const drawing = await getFile(drawingKey(sample.id)).catch(() => null);
+      return drawing ? new Uint8Array(await drawing.data.arrayBuffer()) : null;
+    };
+    switch (kind) {
+      case "cover-pdf": return { data: await coverDocument(sample, summary), name: `${base}_${sample.info.standard === "ppap" ? "PSW" : "Deckblatt_PPF"}.pdf`, type: pdf };
+      case "overview-xlsx": {
+        const items = elementList(sample.info).map(item => ({ ...item, toolTitle: item.tool ? toolMap[item.tool].title : "anderes System", status: elementStatus(sample, item).text }));
+        return { data: await excelOverview(sample, items), name: `${base}_Nachweisuebersicht.xlsx`, type: xlsx };
+      }
+      case "dimensions-pdf": needFeatures(); return { data: await dimensionReport(sample, summary, { drawingBytes: await drawingBytes() }), name: `${base}_Massbericht.pdf`, type: pdf };
+      case "drawing-pdf": {
+        needFeatures();
+        const bytes = await drawingBytes();
+        if (!bytes) throw new Error("Die Zeichnung ist in diesem Browser nicht gespeichert. Bitte unter „Zeichnung & Merkmale“ öffnen.");
+        return { data: await stampedPdf(bytes, summary.rows, undefined, sample.meta), name: `${base}_Zeichnung_gestempelt.pdf`, type: pdf };
+      }
+      case "dimensions-xlsx": needFeatures(); return { data: await excelPlan(sample.meta, summary.rows), name: `${base}_Merkmalliste.xlsx`, type: xlsx };
+      case "supplier-xlsx": needFeatures(); return { data: await excelSupplierSheet(sample, summary.rows, summary.quantity), name: `${base}_Merkmalliste_Lieferant.xlsx`, type: xlsx };
+      case "dimensions-dfq": needFeatures(); return { data: qdasPlan(sample.meta, summary.rows, { includeMeasurements: true }), name: `${base}_Messwerte.dfq`, type: "text/plain;charset=utf-8" };
+      case "testing-pdf": return { data: await testingReport(sample, summary), name: `${base}_Werkstoff_Funktion.pdf`, type: pdf };
+      case "testing-xlsx": return { data: await excelTesting(sample, testKinds), name: `${base}_Werkstoff_Funktion.xlsx`, type: xlsx };
+      case "appearance-pdf": return { data: await appearanceReport(sample, summary), name: `${base}_Aussehensbericht.pdf`, type: pdf };
+      case "capability-pdf": case "capability-xlsx": case "capability-dfq": {
+        needFeatures();
+        const items = summary.capability.filter(item => item.study?.n >= 2);
+        if (!items.length) throw new Error("Zuerst Messreihen eingeben (mindestens 2 Werte je Merkmal).");
+        if (kind === "capability-pdf") return { data: await capabilityReport(sample, { ...summary, capability: items }), name: `${base}_Prozessfaehigkeit.pdf`, type: pdf };
+        if (kind === "capability-xlsx") return { data: await excelCapability(sample, items), name: `${base}_Prozessfaehigkeit.xlsx`, type: xlsx };
+        const rows = characteristicRows(items.map(item => item.feature));
+        return { data: qdasSeries(sample.meta, rows.map(row => ({ row, values: items.find(item => item.number === row.number).study.values }))),
+          name: `${base}_Prozessfaehigkeit.dfq`, type: "text/plain;charset=utf-8" };
+      }
+      case "msa-pdf": return { data: await msaReport(sample, summary), name: `${base}_Pruefmittel_MSA.pdf`, type: pdf };
+      case "msa-xlsx": return { data: await excelMsa(sample, summary.msa), name: `${base}_Pruefmittel_MSA.xlsx`, type: xlsx };
+      case "flow-pdf": return { data: await flowDiagram(sample, summary), name: `${base}_Prozessablauf.pdf`, type: pdf };
+      case "controlplan-pdf": needFeatures(); return { data: await controlPlan(sample, summary), name: `${base}_Produktionslenkungsplan.pdf`, type: pdf };
+      case "controlplan-xlsx": needFeatures(); return { data: await excelControlPlan(sample, controlPlanRows(sample, summary.rows), { phase: planTypes.find(([key]) => key === sample.process.type)?.[1] }), name: `${base}_Produktionslenkungsplan.xlsx`, type: xlsx };
+      case "labels-pdf": return { data: await sampleLabels(sample, summary), name: `${base}_Musteretiketten.pdf`, type: pdf };
+      case "samples-pdf": return { data: await sampleSheet(sample, summary), name: `${base}_Musterbegleitschein.pdf`, type: pdf };
+      case "requirements-pdf": return { data: await requirementsReport(sample, summary), name: `${base}_Aenderungen_Anforderungen.pdf`, type: pdf };
+      default: throw new Error("Unbekannter Nachweis.");
+    }
+  }
+
+  function created(toolKey) {
+    markCreated(sample, toolKey);
+    persist();
+    const state = panels.get("uebersicht").querySelector(`[data-tool="${toolKey}"] .tool-state`);
+    if (state) { state.textContent = `✓ erstellt ${formatStamp(sample.created[toolKey])}`; state.classList.add("ok"); }
+    const head = panels.get(toolKey)?.querySelector(".output-head .hint");
+    if (head) head.textContent = `Zuletzt erstellt ${formatStamp(sample.created[toolKey])} – danach in Babtec hochladen.`;
+  }
+
+  async function exportFile(kind, button) {
     if (button) button.disabled = true;
     try {
-      const summary = options.summary ?? summarize(sample);
-      const base = exportBaseName(fileBase(sample));
-      const needsDrawing = ["order", "report", "drawing"].includes(kind);
-      const drawing = needsDrawing && sample.drawing?.hash ? await getFile(drawingKey(sample.id)).catch(() => null) : null;
-      const drawingBytes = drawing ? new Uint8Array(await drawing.data.arrayBuffer()) : null;
-      const needFeatures = () => { if (!summary.features.length) throw new Error("Zuerst Merkmale auf der Zeichnung stempeln."); };
-      let data, name, type = "application/pdf";
-      if (kind === "order") [data, name] = [await orderDocument(sample, summary, { drawingBytes }), `${base}_Bemusterungsauftrag.pdf`];
-      else if (kind === "request-pdf") [data, name] = [await evidenceRequest(sample, summary), `${base}_Nachweisliste.pdf`];
-      else if (kind === "request-xlsx") [data, name, type] = [await excelEvidenceList(sample, summary.evidence), `${base}_Nachweisliste.xlsx`, xlsx];
-      else if (kind === "reminder") {
-        const form = root.querySelector("#flow-action");
-        const due = options.due ?? form?.querySelector('[data-flow="due"]')?.value ?? "";
-        const note = options.note ?? form?.querySelector('[data-flow="note"]')?.value ?? "";
-        [data, name] = [await evidenceRequest(sample, summary, { reminder: true, due, note }), `${base}_Nachforderung.pdf`];
-      } else if (kind === "report") [data, name] = [await inspectionReport(sample, summary, { drawingBytes }), `${base}_Pruefbericht.pdf`];
-      else if (kind === "cover") {
-        const form = root.querySelector("#flow-action");
-        const value = key => form?.querySelector(`[data-flow="${key}"]`)?.value;
-        const submission = summary.stage.key === "inspection"
-          ? { date: value("date"), to: value("to"), responseDue: value("responseDue"), note: value("note") }
-          : summary.lastSubmission ?? {};
-        [data, name] = [await coverSheet(sample, summary, { submission }), `${base}_Vorlagedeckblatt.pdf`];
-      } else if (kind === "drawing") {
-        needFeatures();
-        if (!drawingBytes) throw new Error("Die Zeichnung ist in diesem Browser nicht gespeichert. Bitte unter „Zeichnung & Merkmale“ öffnen.");
-        [data, name] = [await stampedPdf(drawingBytes, summary.rows, undefined, sample.meta), `${base}_Zeichnung_gestempelt.pdf`];
-      } else if (kind === "supplier-xlsx") {
-        needFeatures();
-        [data, name, type] = [await excelSupplierSheet(sample, summary.rows, summary.quantity), `${base}_Merkmalliste_Lieferant.xlsx`, xlsx];
-      } else if (kind === "measure-xlsx") {
-        needFeatures();
-        [data, name, type] = [await excelPlan(sample.meta, summary.rows), `${base}_Merkmalliste.xlsx`, xlsx];
-      } else if (kind === "plan-xlsx") {
-        needFeatures();
-        [data, name, type] = [await excelControlPlan(sample, summary.rows), `${base}_Pruefplan_Serie.xlsx`, xlsx];
-      } else throw new Error("Unbekanntes Dokument.");
+      const { data, name, type } = await buildOutput(kind);
       downloadExport(data, name, type);
-      if (button) ctx.toast(`${name} erstellt – in Babtec ablegen.`, "ok");
+      if (kind !== "supplier-xlsx") created(outputTool[kind]);
+      ctx.toast(`${name} erstellt – in Babtec hochladen.`, "ok");
     } catch (error) {
-      ctx.toast(error.message || "Das Dokument konnte nicht erstellt werden.", "error");
-      throw error;
+      ctx.toast(error.message || "Der Nachweis konnte nicht erstellt werden.", "error");
     } finally {
       if (button) button.disabled = false;
+    }
+  }
+
+  async function exportBundle(button) {
+    button.disabled = true;
+    try {
+      const selected = new Set(selectedTools(sample).map(tool => tool.key));
+      const parts = [];
+      const skipped = [];
+      const included = [];
+      for (const [toolKey, kinds] of bundleOrder) {
+        if (!selected.has(toolKey)) continue;
+        for (const kind of kinds) {
+          try {
+            parts.push((await buildOutput(kind)).data);
+            if (!included.includes(toolKey)) included.push(toolKey);
+          } catch (error) {
+            skipped.push(`${toolMap[toolKey].tab}: ${error.message}`);
+          }
+        }
+      }
+      if (!parts.length) throw new Error(skipped.join(" ") || "Keine Nachweise ausgewählt.");
+      const name = `${exportBaseName(fileBase(sample))}_Bemusterungsbericht.pdf`;
+      downloadExport(await mergePdfs(parts, `Bemusterungsbericht ${sample.info.babtecNo || sample.number}`), name, "application/pdf");
+      included.forEach(created);
+      ctx.toast(skipped.length ? `${name} erstellt. Nicht enthalten – ${skipped.join("; ")}` : `${name} erstellt – in Babtec hochladen.`, skipped.length ? "error" : "ok");
+    } catch (error) {
+      ctx.toast(error.message, "error");
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -1898,7 +2002,37 @@ function mountDetail(root, store, ctx, id, initialTab) {
     }
   }
 
-  const renderers = { ablauf: renderFlow, auftrag: renderOrder, nachweise: renderEvidence, messwerte: renderMeasurements, dokumente: renderDocuments };
+  const renderers = {
+    uebersicht: renderOverview, teil: renderPart, cover: renderCover, dimensions: renderDimensions, testing: renderTesting, appearance: renderAppearance,
+    capability: renderCapability, msa: renderMsa, controlplan: renderControlPlan, samples: renderSamples, requirements: renderRequirements,
+  };
+
+  // Generische Bindung: data-bind="pfad.zum.wert" schreibt in die Bemusterung; Listen über data-add / data-remove.
+  function onBind({ target }) {
+    const path = target.dataset?.bind;
+    if (!path) return false;
+    const value = target.type === "checkbox" ? target.checked : target.value;
+    setPath(sample, path, value);
+    persist();
+    live.get(tab)?.(path);
+    return true;
+  }
+  root.addEventListener("input", event => {
+    if (event.target.type === "checkbox" || event.target.tagName === "SELECT") return;
+    onBind(event);
+  });
+  root.addEventListener("change", event => {
+    if (event.target.type === "checkbox" || event.target.tagName === "SELECT") {
+      if (!onBind(event)) return;
+      if (/\.(rating|kind)$/.test(event.target.dataset.bind)) event.target.closest(".row-card")?.classList.remove("ok", "nok", "conditional");
+      if (event.target.dataset.bind.endsWith(".rating") && event.target.value) event.target.closest(".row-card")?.classList.add(event.target.value);
+    }
+    if (event.target.matches("[data-add-series]") && event.target.value) {
+      sample.capability.series[event.target.value] = "";
+      persist();
+      renderCapability(panels.get("capability"));
+    }
+  });
 
   root.addEventListener("click", event => {
     const tabButton = event.target.closest("[data-tab]");
@@ -1909,19 +2043,66 @@ function mountDetail(root, store, ctx, id, initialTab) {
       window.scrollTo(0, 0);
       return;
     }
+    const selection = event.target.closest("[data-select]");
+    if (selection) {
+      const keys = new Set(selectedTools(sample).map(tool => tool.key));
+      if (selection.checked) keys.add(selection.dataset.select); else keys.delete(selection.dataset.select);
+      sample.toolSelection = tools.map(tool => tool.key).filter(key => keys.has(key));
+      persist();
+      renderOverview(panels.get("uebersicht"));
+      renderNav();
+      return;
+    }
+    if (event.target.closest("[data-reset-selection]") || event.target.closest("[data-select-all]")) {
+      sample.toolSelection = event.target.closest("[data-select-all]") ? tools.map(tool => tool.key) : null;
+      persist();
+      renderOverview(panels.get("uebersicht"));
+      renderNav();
+      return;
+    }
+    const add = event.target.closest("[data-add]");
+    if (add) {
+      const list = getPath(sample, add.dataset.add);
+      const template = add.dataset.template ? JSON.parse(add.dataset.template) : {};
+      if (add.dataset.add === "process.steps") template.number = String((list.length + 1) * 10);
+      list.push({ id: rowId(), ...template });
+      persist();
+      renderers[tab](panels.get(tab));
+      const cards = panels.get(tab).querySelectorAll(`[data-remove^="${add.dataset.add}."]`);
+      cards[cards.length - 1]?.closest(".row-card")?.querySelector("input, select, textarea")?.focus();
+      return;
+    }
+    const remove = event.target.closest("[data-remove]");
+    if (remove) {
+      const parts = remove.dataset.remove.split(".");
+      const index = Number(parts.pop());
+      if (!window.confirm("Diesen Eintrag entfernen?")) return;
+      getPath(sample, parts.join(".")).splice(index, 1);
+      persist();
+      renderers[tab](panels.get(tab));
+      return;
+    }
+    const series = event.target.closest("[data-remove-series]");
+    if (series) {
+      delete sample.capability.series[series.dataset.removeSeries];
+      persist();
+      renderCapability(panels.get("capability"));
+      return;
+    }
     const exporter = event.target.closest("[data-export]");
-    if (exporter) return exportFile(exporter.dataset.export, exporter).catch(() => {});
+    if (exporter) return exportFile(exporter.dataset.export, exporter);
+    const bundle = event.target.closest("[data-bundle]");
+    if (bundle) return exportBundle(bundle);
+    const attachment = event.target.closest("[data-attachment]");
+    if (attachment) return downloadStored(attachmentKey(sample.id, attachment.dataset.attachment), attachment.textContent).catch(error => ctx.toast(error.message, "error"));
     if (event.target.closest("[data-share]")) return shareSample(sample, ctx);
     if (event.target.closest("[data-copy]")) {
       const next = resampleFrom(sample, loadSamples(store));
-      next.info.reason = sample.info.reason;
-      delete next.previous;
-      delete next.previousNumber;
       store.write(sampleKey(next.id), next);
-      copyDrawing(sample.id, next.id).finally(() => { location.hash = `#erstbemusterung/${next.id}/auftrag`; });
+      copyDrawing(sample.id, next.id).finally(() => { location.hash = `#erstbemusterung/${next.id}/teil`; });
     }
     if (event.target.closest("[data-delete]")) {
-      if (!window.confirm(`${sample.info.babtecNo || sample.number} mit Zeichnung und Messwerten in diesem Browser endgültig löschen?`)) return;
+      if (!window.confirm(`${sample.info.babtecNo || sample.number} mit Zeichnung und allen Eingaben in diesem Browser endgültig löschen?`)) return;
       store.remove(sampleKey(sample.id));
       deleteFiles(`${sampleKey(sample.id)}:`).catch(() => {});
       ctx.toast(`${sample.number} gelöscht.`, "ok");
@@ -1929,11 +2110,12 @@ function mountDetail(root, store, ctx, id, initialTab) {
     }
   });
   root.querySelector(".steps").addEventListener("keydown", event => {
-    const index = tabs.findIndex(([key]) => key === tab);
+    const visible = visibleTabs();
+    const index = visible.findIndex(([key]) => key === tab);
     const next = event.key === "ArrowRight" ? index + 1 : event.key === "ArrowLeft" ? index - 1 : -2;
-    if (next === -2 || !tabs[next]) return;
+    if (next === -2 || !visible[next]) return;
     event.preventDefault();
-    show(tabs[next][0], { focus: true });
+    show(visible[next][0], { focus: true });
   });
 
   show(tab);
@@ -1952,7 +2134,7 @@ function mount(root, store, ctx) {
 export const inspectionModule = {
   id: "erstbemusterung",
   title: "Erstbemusterung",
-  description: "Erstbemusterung nach PPAP oder VDA 2: Auftrag, zwei Prüfpunkte, Lieferung, Prüfung, Freigabe durch den Kunden und Serienfreigabe.",
+  description: "Nachweise für die Bemusterung nach PPAP und VDA 2 einzeln erstellen – als PDF, Excel oder Q-DAS zum Hochladen in Babtec.",
   icon: "stamp",
   mount,
 };
@@ -1961,5 +2143,5 @@ export const inspectionModule = {
 export function newSampleRoute(store) {
   const sample = createSample(loadSamples(store), { info: { inspector: store.read("ui:inspector") ?? "" } });
   store.write(sampleKey(sample.id), sample);
-  return `#erstbemusterung/${sample.id}/auftrag`;
+  return `#erstbemusterung/${sample.id}/teil`;
 }
